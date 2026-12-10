@@ -1,4 +1,3 @@
-from pydantic_core.core_schema import ExpectedSerializationTypes
 from flask import render_template, request, redirect, url_for
 from app.modules.sale import bp
 from app.auth.decorators import login_required
@@ -22,8 +21,25 @@ NO_EMPLOYEE_LABEL = 'Not assigned'
 SALESPERSON_ROLE = 'Salesperson'
 NO_SALESPERSON_HELP = 'Create a role named Salesperson and assign it to employees.'
 
+# A motorbike can be sold only while it is Available. Checked on Create and when Edit
+# changes the bike; the database (Sale_unique_bike) remains the final guard.
+BIKE_UNAVAILABLE_MSG = 'This motorbike is no longer available.'
+BIKE_ALREADY_SOLD_MSG = ('This motorbike is already linked to another sale. '
+                         'Each bike can only be sold once.')
+BIKE_CHECK_FAILED_MSG = ('Could not check whether this motorbike is available. '
+                         'Nothing was saved; please try again.')
+SALE_ROLLED_BACK_MSG = ('The sale was not recorded because the motorbike could not be '
+                        'marked as Sold. Please try again.')
+SALE_ROLLBACK_FAILED_MSG = ('Sale {sale} was saved but the motorbike could not be marked as Sold, '
+                            'and the sale could not be removed. Open the sale and check the '
+                            'motorbike status.')
+
 
 # Helpers -----------------------------------
+
+class _SaleRolledBack(Exception):
+    """Raised inside create() after a sale was removed again; the form is re-rendered."""
+
 
 def _inserted_sale_id(result):
     """SaleID of the row returned by an insert, or None when it cannot be read."""
@@ -228,14 +244,55 @@ def _set_bike_status(nb_id, status):
     """
     Update a New_MotorBike record's Status field.
     Called after sale create, edit, or delete to keep bike availability current.
-    Non-fatal: logs silently if it fails so the sale operation still completes.
+    Returns True when the bike row was updated, False when the update failed or
+    matched no row. Callers decide whether a failure matters (Create rolls back).
     """
     try:
-        supabase.table('New_MotorBike').update(
+        result = supabase.table('New_MotorBike').update(
             {'Status': status}
         ).eq('NB_ID', nb_id).execute()
     except Exception:
-        pass
+        return False
+    return bool(result.data)
+
+
+def _bike_unavailable_error(nb_id):
+    """
+    Field error when this motorbike cannot be sold now, or None when the sale may go ahead.
+    A bike that is not Available gets BIKE_ALREADY_SOLD_MSG when another sale already
+    holds it, otherwise BIKE_UNAVAILABLE_MSG (for example Reserved, or missing).
+    Raises on a database error, so the caller refuses the save.
+    """
+    rows = (
+        supabase.table('New_MotorBike')
+        .select('NB_ID, Status')
+        .eq('NB_ID', nb_id)
+        .execute()
+    ).data or []
+    if rows and rows[0].get('Status') == 'Available':
+        return None
+    if rows:
+        held = (
+            supabase.table('Sale')
+            .select('SaleID')
+            .eq('New_MotorBike_NB_ID', nb_id)
+            .limit(1)
+            .execute()
+        ).data or []
+        if held:
+            return BIKE_ALREADY_SOLD_MSG
+    return BIKE_UNAVAILABLE_MSG
+
+
+def _remove_sale_after_failed_status(sale_id, nb_id):
+    """Delete the sale just inserted (by id, or by its unique bike). True when removed."""
+    try:
+        query = supabase.table('Sale').delete()
+        query = query.eq('SaleID', sale_id) if sale_id is not None else query.eq('New_MotorBike_NB_ID', nb_id)
+        query.execute()
+        return True
+    except Exception:
+        return False
 
 
 def _reservation_order_for_sale(sale_id):
@@ -463,7 +520,18 @@ def create():
                 if employee_id not in {eid for eid, _ in employee_options}:
                     errors['Employee_EmployeeID'] = 'Please choose a salesperson from the list.'
 
+        bike_check_failed = False
         if not errors:
+            try:
+                bike_error = _bike_unavailable_error(nb_id)
+            except Exception:
+                bike_check_failed = True
+                flash_error(BIKE_CHECK_FAILED_MSG)
+            else:
+                if bike_error:
+                    errors['New_MotorBike_NB_ID'] = bike_error
+
+        if not errors and not bike_check_failed:
             try:
                 result = supabase.table('Sale').insert({
                     'Customer_CustomerID': customer_id,
@@ -472,13 +540,20 @@ def create():
                     'SaleDate':            sale_date,
                     'TotalAmount':         total_amount,
                 }).execute()
+                new_sale_id = _inserted_sale_id(result)
 
-                # Mark the bike as Sold
-                _set_bike_status(nb_id, 'Sold')
+                # Mark the bike as Sold. A sale must never exist while its bike is
+                # still Available, so a failed status update removes the sale again.
+                if not _set_bike_status(nb_id, 'Sold'):
+                    if _remove_sale_after_failed_status(new_sale_id, nb_id):
+                        flash_error(SALE_ROLLED_BACK_MSG)
+                    else:
+                        flash_error(SALE_ROLLBACK_FAILED_MSG.format(
+                            sale=new_sale_id if new_sale_id is not None else 'for this motorbike'))
+                    raise _SaleRolledBack()
 
                 # Go straight to the locked payment page of the new sale. Without a
                 # readable id, or with nothing to pay, fall back as before.
-                new_sale_id = _inserted_sale_id(result)
                 if new_sale_id is None:
                     flash_success('Sale was recorded successfully.')
                     return redirect(url_for('sale.index'))
@@ -487,6 +562,8 @@ def create():
                     return redirect(url_for('sale.view', sale_id=new_sale_id))
                 flash_success(f'Sale {new_sale_id} recorded. Record the first payment below.')
                 return redirect(url_for('payment.create', sale=new_sale_id))
+            except _SaleRolledBack:
+                pass
             except Exception as e:
                 error_msg = str(e)
                 if 'duplicate' in error_msg.lower() or 'unique' in error_msg.lower():
@@ -600,7 +677,18 @@ def edit(sale_id):
                 if employee_id not in {eid for eid, _ in employee_options}:
                     errors['Employee_EmployeeID'] = 'Please choose a salesperson from the list.'
 
-        if not errors:
+        bike_check_failed = False
+        if not errors and not bike_locked and nb_id != original_nb_id:
+            try:
+                bike_error = _bike_unavailable_error(nb_id)
+            except Exception:
+                bike_check_failed = True
+                flash_error(BIKE_CHECK_FAILED_MSG)
+            else:
+                if bike_error:
+                    errors['New_MotorBike_NB_ID'] = bike_error
+
+        if not errors and not bike_check_failed:
             try:
                 supabase.table('Sale').update({
                     'Customer_CustomerID': customer_id,

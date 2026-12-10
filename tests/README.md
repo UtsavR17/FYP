@@ -29,5 +29,6 @@ venv/Scripts/python tests/fix5_mutate.py
 | `fix7_mutate.py` | Breaks the id helper, the search normaliser and the Phase 7 wording in turn |
 | `test_appt_create_status.py`, `appt_create_mutate.py` | Appointment Create: only Pending or Confirmed offered and accepted, employee required, Edit and the transition table unchanged |
 | `test_sale_flow.py`, `sale_flow_mutate.py` | Sale Create goes to the locked payment page (fallbacks to the Sale view or the list), double submit refused, no Edit in the Sales list, Edit kept on the Sale view |
+| `test_sale_hardening.py`, `sale_hardening_mutate.py` | Sales Spare Parts Stage 1: motorbike must be Available on Create (and on Edit when the bike changes), sale removed again when the bike cannot be marked Sold, shared customer validator used by Customer Create and Edit, Stock delete message names sales |
 
 Set `REPO=<other checkout>` to run the suites against another worktree.

@@ -40,15 +40,11 @@ MUTATIONS = {
     'missing-id fallback removed': (ROUTES,
         "        return None\n    if isinstance(sale_id, bool) or not isinstance(sale_id, int) or sale_id <= 0:\n",
         "        return 1\n    if isinstance(sale_id, bool) or not isinstance(sale_id, int) or sale_id <= 0:\n"),
+    # A second submit is refused by the availability check before the insert (Stage 1 of
+    # Sales Spare Parts); the insert-time duplicate path is covered by sale_hardening_mutate.py.
     'duplicate-bike error path removed': (ROUTES,
-        "                return redirect(url_for('payment.create', sale=new_sale_id))\n"
-        "            except Exception as e:\n"
-        "                error_msg = str(e)\n"
-        "                if 'duplicate' in error_msg.lower() or 'unique' in error_msg.lower():\n",
-        "                return redirect(url_for('payment.create', sale=new_sale_id))\n"
-        "            except Exception as e:\n"
-        "                error_msg = str(e)\n"
-        "                if False:\n"),
+        "        if held:\n            return BIKE_ALREADY_SOLD_MSG\n",
+        "        if held:\n            return BIKE_UNAVAILABLE_MSG\n"),
     'Edit button restored in the list': (LIST,
         "                    {% if row._delete_blocked %}\n",
         EDIT_BUTTON + "                    {% if row._delete_blocked %}\n"),
