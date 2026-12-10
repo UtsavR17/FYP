@@ -9,7 +9,7 @@ from app.modules.customer.accounts import (
     auth_error_reason, customer_history, get_service_client, is_not_found_error,
     login_is_protected, online_account,
 )
-from app.utils.validators import required_fields, is_valid_email
+from app.utils.customer_validation import validate_customer
 from app.utils.text import norm
 
 
@@ -62,77 +62,12 @@ def create():
     if request.method == 'POST':
         form_data = request.form.to_dict()
 
-        first_name   = form_data.get('FirstName', '').strip()
-        last_name    = form_data.get('LastName', '').strip()
-        phone        = form_data.get('PhoneNumber', '').strip()
-        home_number  = form_data.get('HomeNumber', '').strip()
-        email        = form_data.get('Email', '').strip()
-        street       = form_data.get('Street', '').strip()
-        town         = form_data.get('Town', '').strip()
-        postcode     = form_data.get('PostCode', '').strip()
-        nic          = form_data.get('NIC', '').strip()
-
-        missing = required_fields(
-            form_data,
-            ['FirstName', 'LastName', 'PhoneNumber', 'Email', 'Street', 'Town', 'NIC']
-        )
-
-        if 'FirstName' in missing:
-            errors['FirstName'] = 'First name is required.'
-        elif len(first_name) > 50:
-            errors['FirstName'] = 'First name must not exceed 50 characters.'
-
-        if 'LastName' in missing:
-            errors['LastName'] = 'Last name is required.'
-        elif len(last_name) > 50:
-            errors['LastName'] = 'Last name must not exceed 50 characters.'
-
-        if 'PhoneNumber' in missing:
-            errors['PhoneNumber'] = 'Phone number is required.'
-        elif len(phone) > 20:
-            errors['PhoneNumber'] = 'Phone number must not exceed 20 characters.'
-
-        if home_number and len(home_number) > 20:
-            errors['HomeNumber'] = 'Home number must not exceed 20 characters.'
-
-        if 'Email' in missing:
-            errors['Email'] = 'Email address is required.'
-        elif len(email) > 100:
-            errors['Email'] = 'Email must not exceed 100 characters.'
-        elif not is_valid_email(email):
-            errors['Email'] = 'Please enter a valid email address.'
-
-        if 'Street' in missing:
-            errors['Street'] = 'Street address is required.'
-        elif len(street) > 50:
-            errors['Street'] = 'Street must not exceed 50 characters.'
-
-        if 'Town' in missing:
-            errors['Town'] = 'Town is required.'
-        elif len(town) > 60:
-            errors['Town'] = 'Town must not exceed 60 characters.'
-
-        if postcode and len(postcode) > 10:
-            errors['PostCode'] = 'Post code must not exceed 10 characters.'
-
-        if 'NIC' in missing:
-            errors['NIC'] = 'NIC number is required.'
-        elif len(nic) > 20:
-            errors['NIC'] = 'NIC must not exceed 20 characters.'
+        cleaned, errors = validate_customer(form_data)
+        first_name, last_name = cleaned['FirstName'], cleaned['LastName']
 
         if not errors:
             try:
-                supabase.table('Customer').insert({
-                    'FirstName':   first_name,
-                    'LastName':    last_name,
-                    'PhoneNumber': phone,
-                    'HomeNumber':  home_number or None,
-                    'Email':       email,
-                    'Street':      street,
-                    'Town':        town,
-                    'PostCode':    postcode or None,
-                    'NIC':         nic,
-                }).execute()
+                supabase.table('Customer').insert(cleaned).execute()
                 flash_success(
                     f'Customer "{first_name} {last_name}" was added successfully.'
                 )
@@ -192,77 +127,12 @@ def edit(customer_id):
     if request.method == 'POST':
         form_data = request.form.to_dict()
 
-        first_name  = form_data.get('FirstName', '').strip()
-        last_name   = form_data.get('LastName', '').strip()
-        phone       = form_data.get('PhoneNumber', '').strip()
-        home_number = form_data.get('HomeNumber', '').strip()
-        email       = form_data.get('Email', '').strip()
-        street      = form_data.get('Street', '').strip()
-        town        = form_data.get('Town', '').strip()
-        postcode    = form_data.get('PostCode', '').strip()
-        nic         = form_data.get('NIC', '').strip()
-
-        missing = required_fields(
-            form_data,
-            ['FirstName', 'LastName', 'PhoneNumber', 'Email', 'Street', 'Town', 'NIC']
-        )
-
-        if 'FirstName' in missing:
-            errors['FirstName'] = 'First name is required.'
-        elif len(first_name) > 50:
-            errors['FirstName'] = 'First name must not exceed 50 characters.'
-
-        if 'LastName' in missing:
-            errors['LastName'] = 'Last name is required.'
-        elif len(last_name) > 50:
-            errors['LastName'] = 'Last name must not exceed 50 characters.'
-
-        if 'PhoneNumber' in missing:
-            errors['PhoneNumber'] = 'Phone number is required.'
-        elif len(phone) > 20:
-            errors['PhoneNumber'] = 'Phone number must not exceed 20 characters.'
-
-        if home_number and len(home_number) > 20:
-            errors['HomeNumber'] = 'Home number must not exceed 20 characters.'
-
-        if 'Email' in missing:
-            errors['Email'] = 'Email address is required.'
-        elif len(email) > 100:
-            errors['Email'] = 'Email must not exceed 100 characters.'
-        elif not is_valid_email(email):
-            errors['Email'] = 'Please enter a valid email address.'
-
-        if 'Street' in missing:
-            errors['Street'] = 'Street address is required.'
-        elif len(street) > 50:
-            errors['Street'] = 'Street must not exceed 50 characters.'
-
-        if 'Town' in missing:
-            errors['Town'] = 'Town is required.'
-        elif len(town) > 60:
-            errors['Town'] = 'Town must not exceed 60 characters.'
-
-        if postcode and len(postcode) > 10:
-            errors['PostCode'] = 'Post code must not exceed 10 characters.'
-
-        if 'NIC' in missing:
-            errors['NIC'] = 'NIC number is required.'
-        elif len(nic) > 20:
-            errors['NIC'] = 'NIC must not exceed 20 characters.'
+        cleaned, errors = validate_customer(form_data)
+        first_name, last_name = cleaned['FirstName'], cleaned['LastName']
 
         if not errors:
             try:
-                supabase.table('Customer').update({
-                    'FirstName':   first_name,
-                    'LastName':    last_name,
-                    'PhoneNumber': phone,
-                    'HomeNumber':  home_number or None,
-                    'Email':       email,
-                    'Street':      street,
-                    'Town':        town,
-                    'PostCode':    postcode or None,
-                    'NIC':         nic,
-                }).eq('CustomerID', customer_id).execute()
+                supabase.table('Customer').update(cleaned).eq('CustomerID', customer_id).execute()
                 flash_success(
                     f'Customer "{first_name} {last_name}" was updated successfully.'
                 )
