@@ -428,7 +428,7 @@ def delete(stock_id):
         if 'foreign key' in error_msg.lower() or 'violates' in error_msg.lower():
             flash_error(
                 f'Cannot delete "{display_name}" because it is referenced '
-                f'by one or more purchase order or appointment records. '
+                f'by one or more purchase order, appointment or sale records. '
                 f'Remove those records first before deleting this stock entry.'
             )
         else:
