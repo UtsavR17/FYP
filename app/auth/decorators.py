@@ -5,7 +5,8 @@ from app.supabase_client import supabase
 # Flask session keys owned by the Admin Panel. Logout and session expiry
 # remove only these, so a supplier portal session in the same browser is
 # left untouched (Task 35 / 36).
-ADMIN_SESSION_KEYS = ('access_token', 'refresh_token', 'user_email', 'payment_form_token')
+ADMIN_SESSION_KEYS = ('access_token', 'refresh_token', 'user_email', 'payment_form_token',
+                      'sale_form_token')
 
 
 def login_required(f):

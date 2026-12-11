@@ -3083,3 +3083,16 @@ label.form-label {
 .customer-results .list-group-item.active .text-muted {
     color: inherit !important;
 }
+
+/* Sale form: spare-part lines (sale_form.js) */
+.sale-parts-table select {
+    min-width: 11rem;
+}
+
+.sale-parts-table input[type="number"] {
+    max-width: 7rem;
+}
+
+.sale-parts-table .part-note {
+    font-size: 0.78rem;
+}

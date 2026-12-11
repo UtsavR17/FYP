@@ -517,11 +517,13 @@ class F1SaleForm(Fix1Base):
 
     def test_create_refuses_non_salesperson(self):
         r, page, _ = self.post(url('sale.create'), {
+            'SaleType': 'Motorcycle',
             'Customer_CustomerID': '1', 'New_MotorBike_NB_ID': '12', 'Employee_EmployeeID': '2',
             'SaleDate': TODAY, 'TotalAmount': '1200'})
         self.assertIn('Please choose a salesperson from the list.', page)
         self.assertEqual(len(self.rows('Sale')), 2)
         r, _, _ = self.post(url('sale.create'), {
+            'SaleType': 'Motorcycle',
             'Customer_CustomerID': '1', 'New_MotorBike_NB_ID': '12', 'Employee_EmployeeID': '1',
             'SaleDate': TODAY, 'TotalAmount': '1200'})
         self.assertEqual(r.status_code, 302)

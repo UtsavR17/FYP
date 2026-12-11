@@ -8,6 +8,9 @@
 
 {% block content %}
 
+{# Edit is always a Motorcycle sale; Create shows the fields of the chosen type only. #}
+{% set sale_type = 'Motorcycle' if is_edit else form_data.get('SaleType', '') %}
+
 <div class="page-header">
     <div>
         <h2 class="page-header-title">
@@ -19,7 +22,7 @@
         </h2>
         <p class="page-header-subtitle">
             {{ 'Update sale record details.' if is_edit
-               else 'Record a new motorbike sale.' }}
+               else 'Record a motorbike sale or a spare-part sale.' }}
         </p>
     </div>
     <a href="{{ url_for('sale.index') }}" class="btn btn-outline-secondary">
@@ -39,13 +42,39 @@
 {% endif %}
 
 {% if not is_edit and not has_available_bikes %}
+<div data-sale-section="Motorcycle" {% if sale_type != 'Motorcycle' %}hidden{% endif %}>
     {{ warning_alert('No available motorbikes in inventory. Add motorbikes via the New Motorbikes module before recording a sale.') }}
+</div>
 {% endif %}
 
 <div class="form-card">
     <p class="form-section-title">Sale Details</p>
 
-    <form method="POST" novalidate>
+    <form method="POST" novalidate id="saleForm">
+
+        {% if not is_edit %}
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+
+        <!-- Sale type: nothing is chosen until the admin picks one -->
+        <fieldset class="mb-3">
+            <legend class="form-label fs-6 mb-2">
+                Sale Type <span class="required-star" aria-hidden="true">*</span>
+            </legend>
+            <div class="d-flex flex-wrap gap-4">
+                {% for value, label in sale_type_choices %}
+                <div class="form-check">
+                    <input class="form-check-input {% if errors.get('SaleType') %}is-invalid{% endif %}"
+                           type="radio" name="SaleType" id="SaleType-{{ loop.index }}" value="{{ value }}"
+                           {% if sale_type == value %}checked{% endif %} required>
+                    <label class="form-check-label" for="SaleType-{{ loop.index }}">{{ label }}</label>
+                </div>
+                {% endfor %}
+            </div>
+            {% if errors.get('SaleType') %}
+            <div class="invalid-feedback d-block">{{ errors.get('SaleType') }}</div>
+            {% endif %}
+        </fieldset>
+        {% endif %}
 
         <!-- Row 1: Customer | Bike -->
         <div class="row">
@@ -85,7 +114,7 @@
                     <div id="customer-notice" class="alert py-2 px-3 mt-2 mb-0 small" role="status" hidden></div>
                 </div>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-6" data-sale-section="Motorcycle" {% if sale_type != 'Motorcycle' %}hidden{% endif %}>
                 {% if is_edit and bike_locked %}
                 {{ readonly_field('Motorbike', locked_bike_label,
                     help_text='The motorbike of an online reservation cannot be changed.') }}
@@ -115,7 +144,7 @@
                     help_text = 'The date the sale was completed.'
                 ) }}
             </div>
-            <div class="col-md-4">
+            <div class="col-md-4" data-sale-section="Motorcycle" {% if sale_type != 'Motorcycle' %}hidden{% endif %}>
                 {{ number_field(
                     name        = 'TotalAmount',
                     label       = 'Total Amount (Rs.)',
@@ -147,8 +176,56 @@
             </div>
         </div>
 
+        {% if not is_edit %}
+        <!-- Spare-part lines (sale_form.js). Prices come from the catalogue; the database
+             function checks them again and adds up the total. -->
+        <div class="sale-parts mb-3" id="sale-parts" data-sale-section="Spare Part"
+             data-parts-url="{{ url_for('sale.parts_for_category') }}"
+             {% if sale_type != 'Spare Part' %}hidden{% endif %}>
+            <p class="form-section-title mt-2">Spare Parts</p>
+            {% if not category_options %}
+            <div class="alert alert-warning py-2 small" role="alert">
+                No spare-part categories were found. Add categories and stock before recording a spare-part sale.
+            </div>
+            {% endif %}
+            {% if errors.get('items') %}
+            <div class="alert alert-danger py-2 small" role="alert" id="items-error">{{ errors.get('items') }}</div>
+            {% endif %}
+            <div class="table-responsive">
+                <table class="table align-middle sale-parts-table mb-2">
+                    <thead>
+                        <tr>
+                            <th scope="col">Category</th>
+                            <th scope="col">Part</th>
+                            <th scope="col" class="text-end">Price (Rs.)</th>
+                            <th scope="col">Quantity</th>
+                            <th scope="col">Warranty (months)</th>
+                            <th scope="col" class="text-end">Line Total (Rs.)</th>
+                            <th scope="col"><span class="visually-hidden">Remove</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="sale-parts-rows"></tbody>
+                </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="add-part-row">
+                    <i class="fa-solid fa-plus me-1"></i>Add Part
+                </button>
+                <div class="fw-semibold">Total: Rs. <span id="parts-grand-total">0.00</span></div>
+            </div>
+            <div class="form-text text-muted" id="parts-status" aria-live="polite">
+                Prices come from the catalogue. Stock is deducted when the first payment is recorded.
+            </div>
+            <input type="hidden" name="items_json" id="items_json" value="{{ items_json }}">
+            <script type="application/json" id="parts-categories">{{ category_options | tojson }}</script>
+            <noscript>
+                <div class="alert alert-warning py-2 small mt-2">Spare-part sales need JavaScript in the browser.</div>
+            </noscript>
+        </div>
+        {% endif %}
+
         <div class="form-actions">
-            <button type="submit" class="btn btn-accent">
+            <button type="submit" class="btn btn-accent" id="saleSubmit">
                 <i class="fa-solid fa-floppy-disk me-2"></i>
                 {{ 'Save Changes' if is_edit else 'Record Sale' }}
             </button>

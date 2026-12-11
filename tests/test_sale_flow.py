@@ -20,8 +20,8 @@ DUPLICATE = 'This motorbike is already linked to another sale.'
 
 
 def sale_form(**over):
-    data = {'Customer_CustomerID': '1', 'New_MotorBike_NB_ID': '12', 'Employee_EmployeeID': '1',
-            'SaleDate': TODAY, 'TotalAmount': '1200'}
+    data = {'SaleType': 'Motorcycle', 'Customer_CustomerID': '1', 'New_MotorBike_NB_ID': '12',
+            'Employee_EmployeeID': '1', 'SaleDate': TODAY, 'TotalAmount': '1200'}
     data.update(over)
     return data
 

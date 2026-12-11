@@ -297,3 +297,398 @@
 
     modalEl.addEventListener('hidden.bs.modal', clearErrors);
 })();
+
+
+/* =============================================================================
+   Sale type and spare-part lines (Record Sale only)
+
+   The sale type radios show the Motorcycle fields or the spare-part lines.
+   Each line: category, then an in-stock part of that category (loaded once per
+   category from /sales/parts), its catalogue price, a quantity from 1 to the
+   stock on hand and a warranty of 0 to 120 months (the stock default first).
+   A part chosen on one line is disabled on the others. Every change writes the
+   lines to the hidden items_json field. Save stays disabled while a part list
+   is loading. The server and the database check everything again, and the
+   stock itself only changes when the first payment is recorded.
+   ============================================================================= */
+(function () {
+    'use strict';
+
+    var MAX_LINES = 50;
+    var MAX_WARRANTY = 120;
+    var PARTS_TYPE = 'Spare Part';
+
+    var form = document.getElementById('saleForm');
+    var block = document.getElementById('sale-parts');
+    if (!form || !block) return;                         // Edit: Motorcycle only
+
+    var partsUrl = block.getAttribute('data-parts-url');
+    var rowsEl = document.getElementById('sale-parts-rows');
+    var addBtn = document.getElementById('add-part-row');
+    var totalEl = document.getElementById('parts-grand-total');
+    var statusEl = document.getElementById('parts-status');
+    var itemsInput = document.getElementById('items_json');
+    var submitBtn = document.getElementById('saleSubmit');
+    var defaultStatus = statusEl ? statusEl.textContent.trim() : '';
+
+    var categories = [];
+    try {
+        categories = JSON.parse(document.getElementById('parts-categories').textContent || '[]');
+    } catch (e) {
+        categories = [];
+    }
+
+    var cache = {};       // category id -> promise of its parts (one request per category)
+    var pending = 0;      // part lists still loading
+    var rows = [];
+    var rowSeq = 0;
+
+    function money(value) {
+        return Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function wholeNumber(value) {
+        var text = String(value == null ? '' : value).trim();
+        return /^\d+$/.test(text) ? parseInt(text, 10) : null;
+    }
+
+    function setStatus(text) {
+        if (statusEl) statusEl.textContent = text || defaultStatus;
+    }
+
+    function currentType() {
+        var checked = form.querySelector('input[name="SaleType"]:checked');
+        return checked ? checked.value : '';
+    }
+
+    function updateSubmit() {
+        if (submitBtn) submitBtn.disabled = currentType() === PARTS_TYPE && pending > 0;
+    }
+
+    function syncSections() {
+        var type = currentType();
+        Array.prototype.forEach.call(document.querySelectorAll('[data-sale-section]'), function (el) {
+            el.hidden = el.getAttribute('data-sale-section') !== type;
+        });
+        if (type === PARTS_TYPE && !rows.length) addRow(null);
+        updateSubmit();
+    }
+
+    function loadParts(categoryId) {
+        if (!cache[categoryId]) {
+            pending++;
+            updateSubmit();
+            var request = fetch(partsUrl + '?category_id=' + encodeURIComponent(categoryId), {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.json();
+                })
+                .then(function (parts) {
+                    if (!Array.isArray(parts)) throw new Error('Unexpected response');
+                    return parts;
+                });
+            cache[categoryId] = request;
+            request.then(function () {
+                pending--;
+                updateSubmit();
+            }, function () {
+                delete cache[categoryId];                    // let the admin try again
+                pending--;
+                updateSubmit();
+            });
+        }
+        return cache[categoryId];
+    }
+
+    function addOption(select, value, text) {
+        var option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        select.appendChild(option);
+        return option;
+    }
+
+    function cell(child, className) {
+        var td = document.createElement('td');
+        if (className) td.className = className;
+        if (child) td.appendChild(child);
+        return td;
+    }
+
+    function setNote(row, text, isError) {
+        row.note.textContent = text || '';
+        row.note.className = 'part-note form-text mt-1 ' + (isError ? 'text-danger' : 'text-muted');
+    }
+
+    function resetParts(row, placeholder) {
+        row.partSel.textContent = '';
+        addOption(row.partSel, '', placeholder);
+        row.partSel.disabled = true;
+        row.part = null;
+        row.parts = [];
+        row.priceCell.textContent = '-';
+        row.qty.removeAttribute('max');
+        setNote(row, '');
+    }
+
+    function chosenElsewhere(row) {
+        var ids = {};
+        rows.forEach(function (other) {
+            if (other !== row && other.part) ids[String(other.part.stock_id)] = true;
+        });
+        return ids;
+    }
+
+    function refreshDisabled() {
+        rows.forEach(function (row) {
+            var taken = chosenElsewhere(row);
+            Array.prototype.forEach.call(row.partSel.options, function (option) {
+                option.disabled = option.value !== '' && !!taken[option.value];
+            });
+        });
+    }
+
+    function clampQuantity(row) {
+        var qty = wholeNumber(row.qty.value);
+        if (qty === null || qty < 1) qty = 1;
+        if (row.part && qty > row.part.qoh) {
+            qty = row.part.qoh;
+            setNote(row, 'Only ' + row.part.qoh + ' in stock.', true);
+        } else if (row.part) {
+            setNote(row, 'In stock: ' + row.part.qoh);
+        }
+        row.qty.value = String(qty);
+    }
+
+    function clampWarranty(row) {
+        var months = wholeNumber(row.warranty.value);
+        if (months === null) months = row.part ? Math.min(row.part.warranty, MAX_WARRANTY) : 0;
+        if (months > MAX_WARRANTY) months = MAX_WARRANTY;
+        row.warranty.value = String(months);
+    }
+
+    function serialize() {
+        var lines = rows.map(function (row) {
+            var warranty = wholeNumber(row.warranty.value);
+            return {
+                category_id: row.catSel.value ? parseInt(row.catSel.value, 10) : null,
+                stock_id: row.part ? row.part.stock_id : null,
+                quantity: wholeNumber(row.qty.value),
+                warranty_months: warranty,
+                expected_price: row.part ? row.part.price : null,
+                label: row.part ? row.part.label : ''
+            };
+        });
+        itemsInput.value = JSON.stringify(lines);
+    }
+
+    function recalc() {
+        var total = 0;
+        rows.forEach(function (row) {
+            var qty = wholeNumber(row.qty.value) || 0;
+            var line = row.part ? row.part.price * qty : 0;
+            row.lineCell.textContent = row.part ? money(line) : '-';
+            total += line;
+        });
+        totalEl.textContent = money(total);
+        serialize();
+    }
+
+    function choosePart(row, stockId, line) {
+        var part = null;
+        row.parts.forEach(function (p) {
+            if (String(p.stock_id) === String(stockId)) part = p;
+        });
+        row.part = part;
+        if (!part) {
+            row.priceCell.textContent = '-';
+            row.qty.removeAttribute('max');
+            setNote(row, '');
+        } else {
+            row.priceCell.textContent = money(part.price);
+            row.qty.max = String(part.qoh);
+            if (line) {
+                row.qty.value = String(wholeNumber(line.quantity) || 1);
+                var months = wholeNumber(line.warranty_months);
+                row.warranty.value = String(months === null ? Math.min(part.warranty, MAX_WARRANTY) : months);
+            } else {
+                row.qty.value = '1';
+                row.warranty.value = String(Math.min(part.warranty, MAX_WARRANTY));
+            }
+            clampQuantity(row);
+            clampWarranty(row);
+            if (line && line.price_was != null && Number(line.price_was) !== Number(part.price)) {
+                setNote(row, 'Price changed: now Rs. ' + money(part.price) + ' (was Rs. ' + money(line.price_was) + ').', true);
+            }
+        }
+        refreshDisabled();
+        recalc();
+    }
+
+    function chooseCategory(row, categoryId, line) {
+        var seq = ++row.loadSeq;
+        resetParts(row, categoryId ? 'Loading parts...' : 'Choose a category first');
+        refreshDisabled();
+        recalc();
+        if (!categoryId) return;
+        loadParts(categoryId).then(function (parts) {
+            if (seq !== row.loadSeq || rows.indexOf(row) < 0) return;   // changed or removed meanwhile
+            row.parts = parts;
+            row.partSel.textContent = '';
+            addOption(row.partSel, '', parts.length ? 'Choose a part' : 'Nothing of this category is in stock');
+            parts.forEach(function (p) {
+                addOption(row.partSel, String(p.stock_id), p.label + ' - Rs. ' + money(p.price) + ' - ' + p.qoh + ' in stock');
+            });
+            row.partSel.disabled = !parts.length;
+            refreshDisabled();
+            if (line && line.stock_id != null) {
+                var stillThere = parts.some(function (p) { return String(p.stock_id) === String(line.stock_id); });
+                if (stillThere) {
+                    row.partSel.value = String(line.stock_id);
+                    choosePart(row, line.stock_id, line);
+                    return;
+                }
+                setNote(row, (line.label || 'The part chosen before') + ' is no longer in stock. Choose another part.', true);
+            }
+            recalc();
+        }, function () {
+            if (seq !== row.loadSeq || rows.indexOf(row) < 0) return;
+            resetParts(row, 'Could not load the parts');
+            setNote(row, 'Could not load the parts. Choose the category again or reload the page.', true);
+            recalc();
+        });
+    }
+
+    function removeRow(row) {
+        rows.splice(rows.indexOf(row), 1);
+        row.tr.parentNode.removeChild(row.tr);
+        row.loadSeq++;
+        refreshDisabled();
+        recalc();
+        setStatus('');
+    }
+
+    function addRow(line) {
+        if (rows.length >= MAX_LINES) {
+            setStatus('A sale can have at most ' + MAX_LINES + ' spare-part lines.');
+            return null;
+        }
+        var id = ++rowSeq;
+        var row = { loadSeq: 0, parts: [], part: null };
+
+        row.catSel = document.createElement('select');
+        row.catSel.className = 'form-select form-select-sm';
+        row.catSel.id = 'part-category-' + id;
+        row.catSel.setAttribute('aria-label', 'Category, line ' + id);
+        addOption(row.catSel, '', categories.length ? 'Choose a category' : 'No categories');
+        categories.forEach(function (c) { addOption(row.catSel, String(c.id), c.name); });
+
+        row.partSel = document.createElement('select');
+        row.partSel.className = 'form-select form-select-sm';
+        row.partSel.id = 'part-stock-' + id;
+        row.partSel.setAttribute('aria-label', 'Part, line ' + id);
+        row.note = document.createElement('div');
+
+        row.priceCell = cell(null, 'text-end text-nowrap');
+        row.qty = document.createElement('input');
+        row.qty.type = 'number';
+        row.qty.min = '1';
+        row.qty.step = '1';
+        row.qty.value = '1';
+        row.qty.className = 'form-control form-control-sm';
+        row.qty.setAttribute('aria-label', 'Quantity, line ' + id);
+
+        row.warranty = document.createElement('input');
+        row.warranty.type = 'number';
+        row.warranty.min = '0';
+        row.warranty.max = String(MAX_WARRANTY);
+        row.warranty.step = '1';
+        row.warranty.value = '0';
+        row.warranty.className = 'form-control form-control-sm';
+        row.warranty.setAttribute('aria-label', 'Warranty in months, line ' + id);
+
+        row.lineCell = cell(null, 'text-end text-nowrap fw-semibold');
+
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-sm btn-outline-danger';
+        remove.setAttribute('aria-label', 'Remove line ' + id);
+        var icon = document.createElement('i');
+        icon.className = 'fa-solid fa-trash';
+        remove.appendChild(icon);
+
+        var partCell = cell(row.partSel);
+        partCell.appendChild(row.note);
+
+        row.tr = document.createElement('tr');
+        row.tr.appendChild(cell(row.catSel));
+        row.tr.appendChild(partCell);
+        row.tr.appendChild(row.priceCell);
+        row.tr.appendChild(cell(row.qty));
+        row.tr.appendChild(cell(row.warranty));
+        row.tr.appendChild(row.lineCell);
+        row.tr.appendChild(cell(remove, 'text-end'));
+
+        row.catSel.addEventListener('change', function () { chooseCategory(row, row.catSel.value, null); });
+        row.partSel.addEventListener('change', function () { choosePart(row, row.partSel.value, null); });
+        row.qty.addEventListener('input', recalc);
+        row.qty.addEventListener('change', function () { clampQuantity(row); recalc(); });
+        row.warranty.addEventListener('input', serialize);
+        row.warranty.addEventListener('change', function () { clampWarranty(row); recalc(); });
+        remove.addEventListener('click', function () { removeRow(row); });
+
+        rows.push(row);
+        rowsEl.appendChild(row.tr);
+        resetParts(row, 'Choose a category first');
+
+        if (line && line.category_id != null && line.category_id !== '') {
+            row.catSel.value = String(line.category_id);
+            if (row.catSel.value === String(line.category_id)) {
+                chooseCategory(row, String(line.category_id), line);
+            }
+        }
+        recalc();
+        return row;
+    }
+
+    // Lines kept by the server after a refused save.
+    var saved = [];
+    try {
+        saved = JSON.parse(itemsInput.value || '[]');
+    } catch (e) {
+        saved = [];
+    }
+    if (Array.isArray(saved) && currentType() === PARTS_TYPE) {
+        saved.slice(0, MAX_LINES).forEach(function (line) {
+            addRow(line && typeof line === 'object' ? line : null);
+        });
+    }
+
+    addBtn.addEventListener('click', function () {
+        var row = addRow(null);
+        if (row) row.catSel.focus();
+    });
+
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="SaleType"]'), function (radio) {
+        radio.addEventListener('change', syncSections);
+    });
+
+    form.addEventListener('submit', function (e) {
+        if (currentType() !== PARTS_TYPE) return;
+        serialize();
+        if (pending > 0) {
+            e.preventDefault();
+            setStatus('Wait for the parts to finish loading, then save again.');
+            return;
+        }
+        if (submitBtn) submitBtn.disabled = true;           // one submission per click
+    });
+
+    // A page restored from the back-forward cache must not keep a disabled button.
+    window.addEventListener('pageshow', updateSubmit);
+
+    syncSections();
+})();
