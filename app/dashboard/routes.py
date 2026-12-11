@@ -137,6 +137,44 @@ def _get_dashboard_counts():
     except Exception:
         counts['appointment_to_confirm'] = 0
 
+    # Employee Portal (Task 50). Every count has its own try, like every count.
+    try:
+        result = supabase.table('Leave_Request').select('LeaveID', count='exact').execute()
+        counts['employee_leave'] = result.count or 0
+    except Exception:
+        counts['employee_leave'] = 0
+
+    try:
+        today = _today().isoformat()
+        rows = (
+            supabase.table('Leave_Request')
+            .select('Employee_EmployeeID')
+            .in_('Status', ['Applied', 'Approved'])
+            .lte('StartDate', today)
+            .gte('EndDate', today)
+            .execute()
+        ).data or []
+        counts['employee_on_leave_today'] = len({r.get('Employee_EmployeeID') for r in rows})
+    except Exception:
+        counts['employee_on_leave_today'] = 0
+
+    try:
+        result = supabase.table('Attendance').select('AttendanceID', count='exact').execute()
+        counts['attendance'] = result.count or 0
+    except Exception:
+        counts['attendance'] = 0
+
+    try:
+        result = (
+            supabase.table('Attendance')
+            .select('AttendanceID', count='exact')
+            .is_('ClockOut', 'null')
+            .execute()
+        )
+        counts['attendance_open'] = result.count or 0
+    except Exception:
+        counts['attendance_open'] = 0
+
     return counts
 
 
@@ -662,8 +700,20 @@ def _appointment_pills(counts):
     return [{'text': f'{n} to confirm', 'css': 'appt-tile-pill-confirm'}] if n else []
 
 
+def _employee_leave_pills(counts):
+    """'N on leave today' pill on the Employee Leaves tile (Task 50); left out when zero."""
+    n = counts.get('employee_on_leave_today')
+    return [{'text': f'{n} on leave today', 'css': 'emp-tile-pill-leave'}] if n else []
+
+
+def _attendance_pills(counts):
+    """'N clocked in' pill on the Attendance tile (Task 50): open shifts; left out when zero."""
+    n = counts.get('attendance_open')
+    return [{'text': f'{n} clocked in', 'css': 'emp-tile-pill-open'}] if n else []
+
+
 def _build_module_groups(counts):
-    """The 19 module tiles, grouped by day-to-day function."""
+    """The module tiles, grouped by day-to-day function."""
     def tile(key, label, icon, endpoint, desc):
         return {
             'label': label,
@@ -690,6 +740,12 @@ def _build_module_groups(counts):
                      'Manage employee roles and rates'),
                 tile('employee', 'Employees', 'fa-user-tie', 'employee.index',
                      'Manage staff records'),
+                dict(tile('employee_leave', 'Employee Leaves', 'fa-calendar-minus',
+                          'employee_leave.index', 'Leave applied for in the Employee Portal'),
+                     pills=_employee_leave_pills(counts)),
+                dict(tile('attendance', 'Attendance', 'fa-clock', 'attendance.index',
+                          'Shifts and estimated pay from the Employee Portal'),
+                     pills=_attendance_pills(counts)),
                 tile('service', 'Services', 'fa-wrench', 'service.index',
                      'Manage workshop services'),
                 tile('supplier', 'Suppliers', 'fa-truck', 'supplier.index',
