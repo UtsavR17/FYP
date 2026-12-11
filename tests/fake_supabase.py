@@ -289,6 +289,11 @@ class FakeAuthAdmin:
 
     def create_user(self, attributes, *a, **k):
         self.calls.append(('create_user', attributes.get('email')))
+        self.attributes.append(('create_user', dict(attributes)))
+        # Task 50: 'create_user' in fail_ops raises the "email already registered" error
+        if 'create_user' in self.fail_ops:
+            raise FakeAuthError('A user with this email address has already been registered',
+                                status=422, code='email_exists')
 
         class _U:
             class user:
