@@ -110,6 +110,14 @@ def _bike_label_from_row(b, model_lookup):
     )
 
 
+def _bike_option_label(b, model_lookup):
+    """Bike select option: 'id - Brand Model (Year), Colour - Rs. price - VIN x'."""
+    price = b.get('Price')
+    price_text = f"Rs. {float(price):,.2f}" if price is not None else 'price not set'
+    vin = str(b.get('VIN') or '').strip()
+    return f"{_bike_label_from_row(b, model_lookup)} - {price_text} - VIN {vin or 'not recorded'}"
+
+
 def _salesperson_options(current_employee_id=None):
     """
     (options, has_salespeople): employees whose role is SALESPERSON_ROLE. On Edit,
@@ -214,13 +222,13 @@ def _get_form_options(current_nb_id=None, current_employee_id=None):
     try:
         available_bikes = (
             supabase.table('New_MotorBike')
-            .select('NB_ID, Year, Model_Model_No, Status, Price, Color_Color')
+            .select('NB_ID, Year, Model_Model_No, Status, Price, Color_Color, VIN')
             .eq('Status', 'Available')
             .order('NB_ID')
             .execute()
         )
         for b in (available_bikes.data or []):
-            bike_options.append((b['NB_ID'], _bike_label_from_row(b, model_lookup)))
+            bike_options.append((b['NB_ID'], _bike_option_label(b, model_lookup)))
             bike_prices[b['NB_ID']] = float(b.get('Price') or 0)
     except Exception:
         pass
@@ -232,14 +240,14 @@ def _get_form_options(current_nb_id=None, current_employee_id=None):
             try:
                 curr = (
                     supabase.table('New_MotorBike')
-                    .select('NB_ID, Year, Model_Model_No, Price, Color_Color')
+                    .select('NB_ID, Year, Model_Model_No, Price, Color_Color, VIN')
                     .eq('NB_ID', current_nb_id)
                     .single()
                     .execute()
                 )
                 b = curr.data
                 # Insert at the beginning so it is pre-selected easily
-                bike_options.insert(0, (b['NB_ID'], _bike_label_from_row(b, model_lookup)))
+                bike_options.insert(0, (b['NB_ID'], _bike_option_label(b, model_lookup)))
                 bike_prices[b['NB_ID']] = float(b.get('Price') or 0)
             except Exception:
                 pass
