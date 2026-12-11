@@ -19,9 +19,9 @@ STOCK = 'app/modules/stock/routes.py'
 
 MUTATIONS = {
     'stray pydantic import restored': (ROUTES,
-        "from flask import render_template, request, redirect, url_for\n",
+        "from app.modules.sale import bp\n",
         "from pydantic_core.core_schema import ExpectedSerializationTypes\n"
-        "from flask import render_template, request, redirect, url_for\n"),
+        "from app.modules.sale import bp\n"),
     'any bike status accepted': (ROUTES,
         "    if rows and rows[0].get('Status') == 'Available':\n",
         "    if rows:\n"),
