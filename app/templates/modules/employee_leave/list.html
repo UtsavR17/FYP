@@ -1,0 +1,102 @@
+{% extends 'layout/admin_layout.html' %}
+{% from 'components/pagination.html' import pagination_controls %}
+
+{% block title %}Employee Leaves{% endblock %}
+{% block page_title %}Employee Leaves{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">
+            Employee Leaves
+            <span class="record-count-badge">{{ pagination.total }}</span>
+        </h2>
+        <p class="page-header-subtitle">Leave applied for in the Employee Portal (read only, approval comes in a later phase)</p>
+    </div>
+</div>
+
+<div class="admin-card">
+
+    <form method="GET" action="{{ url_for('employee_leave.index') }}" class="oo-filter-form el-filter-form">
+        <div class="oo-filter-field el-search-field">
+            <label for="el-search" class="form-label">Employee name</label>
+            <input type="text" id="el-search" name="q" value="{{ search_query }}" maxlength="60"
+                   class="form-control form-control-sm" placeholder="Search by employee name...">
+        </div>
+        <div class="oo-filter-field">
+            <label for="el-status" class="form-label">Status</label>
+            <select id="el-status" name="status" class="form-select form-select-sm">
+                <option value="">All statuses</option>
+                {% for s in statuses %}
+                <option value="{{ s }}" {% if s == status_filter %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="oo-filter-field">
+            <label for="el-employee" class="form-label">Employee</label>
+            <select id="el-employee" name="employee" class="form-select form-select-sm">
+                <option value="">All employees</option>
+                {% for emp_id, name in employee_options %}
+                <option value="{{ emp_id }}" {% if emp_id == employee_filter %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="oo-filter-field el-toggle-field">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="el-current" name="current" value="1"
+                       {% if current_only %}checked{% endif %}>
+                <label class="form-check-label" for="el-current">Current and upcoming</label>
+            </div>
+        </div>
+        <div class="oo-filter-actions">
+            <button type="submit" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-filter me-1"></i>Apply
+            </button>
+            {% if filters_on %}
+            <a href="{{ url_for('employee_leave.index') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-xmark me-1"></i>Clear filters
+            </a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if pagination.total %}
+    <div class="table-responsive">
+        <table class="table admin-table">
+            <thead>
+                <tr>
+                    <th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Days</th>
+                    <th>Status</th><th>Applied</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in pagination.records %}
+                <tr>
+                    <td><strong>{{ row._employee }}</strong></td>
+                    <td>{{ row.LeaveType or '' }}</td>
+                    <td class="el-nowrap">{{ row._start }}</td>
+                    <td class="el-nowrap">{{ row._end }}</td>
+                    <td>{{ row._days if row._days is not none else '' }}</td>
+                    <td><span class="el-status-badge el-status-{{ row._status_css }}">{{ row.Status or '' }}</span></td>
+                    <td class="el-nowrap">{{ row._applied }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="table-empty-state">
+        <div class="table-empty-icon-wrap"><i class="fa-regular fa-calendar"></i></div>
+        <p class="table-empty-text">
+            {{ 'No leave requests match these filters.' if filters_on
+               else 'No leave requests yet. Leave applied for in the Employee Portal appears here.' }}
+        </p>
+    </div>
+    {% endif %}
+
+    {{ pagination_controls(pagination, 'employee_leave.index', search_query, params=page_params) }}
+
+</div>
+
+{% endblock %}

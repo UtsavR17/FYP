@@ -1,0 +1,174 @@
+{% extends 'layout/admin_layout.html' %}
+{% from 'components/pagination.html' import pagination_controls %}
+
+{% block title %}Attendance{% endblock %}
+{% block page_title %}Attendance{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">
+            Attendance
+            <span class="record-count-badge">{{ pagination.total }}</span>
+        </h2>
+        <p class="page-header-subtitle">Shifts clocked in the Employee Portal, {{ month_label }} (Mauritius time)</p>
+    </div>
+</div>
+
+<div class="admin-card">
+    <form method="GET" action="{{ url_for('attendance.index') }}" class="oo-filter-form">
+        <div class="oo-filter-field">
+            <label for="att-month" class="form-label">Month</label>
+            <input type="month" id="att-month" name="month" value="{{ month_value }}"
+                   class="form-control form-control-sm">
+        </div>
+        <div class="oo-filter-field">
+            <label for="att-employee" class="form-label">Employee</label>
+            <select id="att-employee" name="employee" class="form-select form-select-sm">
+                <option value="">All employees</option>
+                {% for emp_id, name in employee_options %}
+                <option value="{{ emp_id }}" {% if emp_id == employee_filter %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="oo-filter-actions">
+            <button type="submit" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-filter me-1"></i>Apply
+            </button>
+            <a href="{{ url_for('attendance.index') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-rotate-left me-1"></i>This month
+            </a>
+        </div>
+    </form>
+
+    <p class="att-note mb-0"><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>{{ pay_note }}
+        Each shift counts at most {{ max_paid_hours }} hours; an open shift counts 0 hours.</p>
+</div>
+
+<!-- Summary per employee -->
+{% if summaries %}
+<div class="row g-3 mb-3">
+    {% for item in summaries %}
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="admin-card att-summary-card h-100 mb-0">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <h3 class="att-summary-name">{{ item.name }}</h3>
+                <div class="att-flags">
+                    {% if item.open %}<span class="att-flag att-flag-open">Open shift</span>{% endif %}
+                    {% if item.capped %}<span class="att-flag att-flag-capped">Capped shift</span>{% endif %}
+                </div>
+            </div>
+            <dl class="att-summary-grid">
+                <div><dt>Hours</dt><dd>{{ '%.2f' | format(item.hours) }}</dd></div>
+                <div><dt>Hourly rate</dt><dd>{{ item._rate }}</dd></div>
+                <div><dt>Estimated pay</dt><dd>{{ item._pay }}</dd></div>
+                <div><dt>Shifts</dt><dd>{{ item.shifts }}</dd></div>
+            </dl>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- Shifts -->
+<div class="admin-card">
+    {% if pagination.total %}
+    <div class="table-responsive">
+        <table class="table admin-table">
+            <thead>
+                <tr>
+                    <th>Employee</th><th>Date</th><th>Clock In</th><th>Clock Out</th>
+                    <th class="text-end">Hours</th><th>Flags</th><th class="text-end actions-col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in pagination.records %}
+                <tr class="{% if row._open %}att-row-open{% endif %}">
+                    <td><strong>{{ row._employee }}</strong></td>
+                    <td class="el-nowrap">{{ row._date }}</td>
+                    <td>{{ row._in }}</td>
+                    <td>{% if row._open %}<span class="att-flag att-flag-open">Open</span>{% else %}{{ row._out }}{% endif %}</td>
+                    <td class="text-end">{{ '%.2f' | format(row._hours) }}</td>
+                    <td>
+                        {% if row._capped %}<span class="att-flag att-flag-capped">Capped at {{ max_paid_hours }} h</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if row._open and row._close_min %}
+                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                data-bs-toggle="modal" data-bs-target="#closeShiftModal"
+                                data-close-url="{{ url_for('attendance.close_shift', attendance_id=row.AttendanceID) }}"
+                                data-employee="{{ row._employee }}"
+                                data-clock-in="{{ row._clock_in_text }}"
+                                data-min="{{ row._close_min }}" data-max="{{ row._close_max }}">
+                            <i class="fa-solid fa-clock me-1"></i>Close shift
+                        </button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="table-empty-state">
+        <div class="table-empty-icon-wrap"><i class="fa-regular fa-clock"></i></div>
+        <p class="table-empty-text">No shifts were clocked in {{ month_label }}{% if employee_filter %} by this employee{% endif %}.</p>
+    </div>
+    {% endif %}
+
+    {{ pagination_controls(pagination, 'attendance.index', '', params=page_params) }}
+</div>
+
+<!-- Close shift modal -->
+<div class="modal fade" id="closeShiftModal" tabindex="-1" aria-labelledby="closeShiftLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" id="closeShiftForm" action="">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title" id="closeShiftLabel">Close Open Shift</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="modal-body-text mb-2">
+                        <strong id="closeShiftEmployee"></strong> clocked in at <span id="closeShiftClockIn"></span>
+                        and did not clock out.
+                    </p>
+                    <label for="closeShiftTime" class="form-label">Clock-out date and time (Mauritius time)</label>
+                    <input type="datetime-local" class="form-control" id="closeShiftTime" name="clock_out" required>
+                    <div class="form-text">After the clock-in, not in the future, and at most {{ max_close_hours }} hours after the clock-in.</div>
+                    <input type="hidden" name="month" value="{{ month_value }}">
+                    <input type="hidden" name="employee" value="{{ employee_filter or '' }}">
+                    <input type="hidden" name="page" value="{{ pagination.page }}">
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-accent"><i class="fa-solid fa-check me-1"></i>Close Shift</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Task 50: fill the Close shift modal from the clicked row
+    (function () {
+        var modal = document.getElementById('closeShiftModal');
+        if (!modal) return;
+        modal.addEventListener('show.bs.modal', function (event) {
+            var button = event.relatedTarget;
+            if (!button) return;
+            var input = document.getElementById('closeShiftTime');
+            document.getElementById('closeShiftForm').action = button.getAttribute('data-close-url');
+            document.getElementById('closeShiftEmployee').textContent = button.getAttribute('data-employee');
+            document.getElementById('closeShiftClockIn').textContent = button.getAttribute('data-clock-in');
+            input.min = button.getAttribute('data-min');
+            input.max = button.getAttribute('data-max');
+            input.value = button.getAttribute('data-max');
+        });
+    })();
+</script>
+{% endblock %}
