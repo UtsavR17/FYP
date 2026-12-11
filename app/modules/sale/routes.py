@@ -73,6 +73,7 @@ PARTS_EDIT_BLOCKED_MSG = ('Spare part sales cannot be edited. '
 PARTS_DELETED_MSG = 'Sale deleted.'
 PARTS_DELETE_FAILED_MSG = 'Could not delete the sale. Please try again.'
 PARTS_ITEMS_FAILED_MSG = 'Could not load the items of this sale.'
+SALE_LOAD_FAILED_MSG = 'Could not load the sale, please try again.'
 STOCK_PENDING_TEXT = 'Stock: not deducted yet (deducted when the first payment is recorded)'
 STOCK_DONE_TEXT = 'Stock: deducted'
 
@@ -1545,8 +1546,8 @@ def delete(sale_id):
         )
         return redirect(url_for('sale.index'))
 
-    # Fetch the linked bike ID (and the sale type) before deleting
-    nb_id = None
+    # Fetch the linked bike ID and the sale type before deleting. The type decides how the
+    # sale is deleted, so if the sale cannot be loaded nothing is deleted.
     try:
         result = (
             supabase.table('Sale')
@@ -1555,11 +1556,15 @@ def delete(sale_id):
             .single()
             .execute()
         )
-        if _is_parts_sale(result.data):
-            return _delete_spare_part_sale(sale_id)
-        nb_id = result.data.get('New_MotorBike_NB_ID')
+        record = result.data
     except Exception:
-        pass
+        record = None
+    if not record:
+        flash_error(SALE_LOAD_FAILED_MSG)
+        return redirect(url_for('sale.index'))
+    if _is_parts_sale(record):
+        return _delete_spare_part_sale(sale_id)
+    nb_id = record.get('New_MotorBike_NB_ID')
 
     try:
         supabase.table('Sale').delete().eq('SaleID', sale_id).execute()

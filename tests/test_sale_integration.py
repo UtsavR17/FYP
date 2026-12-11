@@ -422,6 +422,26 @@ class PartsDelete(IntegrationBase):
         self.assertEqual(self.rpc_calls(), [])
         self.assertIn(('Sale', 1), self.db.deletes)
 
+    def test_sale_not_loaded_deletes_nothing(self):
+        self.db.tables['Payment'] = [p for p in self.db.tables['Payment'] if p.get('Sale_SaleID') != 1]
+        self.db.raise_on[('Sale', 'select')] = Exception('connection reset')
+        for sale_id in (1, 3):
+            r, _, flashes = self.post(url('sale.delete', sale_id=sale_id))
+            self.assertTrue(r.headers['Location'].endswith(url('sale.index')))
+            self.assertEqual(flashes, ['Could not load the sale, please try again.'])
+        self.assertEqual(self.rpc_calls(), [])
+        self.assertEqual(self.db.deletes, [])
+        self.assertEqual(len(self.rows('Sale', SaleID=1)), 1)
+        self.assertEqual(len(self.rows('Sale', SaleID=3)), 1)
+        self.assertEqual(self.rows('New_MotorBike', NB_ID=10)[0]['Status'], 'Sold')
+        self.assertEqual([u for u in self.db.updates if u[0] == 'New_MotorBike'], [])
+
+    def test_unknown_sale_deletes_nothing(self):
+        _, _, flashes = self.post(url('sale.delete', sale_id=99))
+        self.assertEqual(flashes, ['Could not load the sale, please try again.'])
+        self.assertEqual(self.db.deletes, [])
+        self.assertEqual(self.rpc_calls(), [])
+
     def test_reservation_check_runs_first(self):
         self.db.tables['Online_Order'].append({'OrderID': 8, 'Sale_SaleID': 3, 'OrderType': 'Reservation',
                                                'Customer_CustomerID': 1})
