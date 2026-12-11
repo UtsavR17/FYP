@@ -1,4 +1,4 @@
-from flask import render_template, request, redirect, url_for
+from flask import render_template, request, redirect, url_for, jsonify
 from app.modules.sale import bp
 from app.auth.decorators import login_required
 from app.supabase_client import supabase
@@ -11,6 +11,8 @@ from datetime import date as date_type
 from app.utils.text import norm
 from app.modules.online_order.routes import today_mauritius
 from app.modules.payment.routes import CENT, payment_summary, _is_online_payment
+from app.modules.stock.routes import is_unique_violation
+from app.utils.customer_validation import validate_customer
 
 
 # Shown wherever a sale has no salesperson (online reservations have none).
@@ -30,6 +32,31 @@ BIKE_CHECK_FAILED_MSG = ('Could not check whether this motorbike is available. '
                          'Nothing was saved; please try again.')
 SALE_ROLLED_BACK_MSG = ('The sale was not recorded because the motorbike could not be '
                         'marked as Sold. Please try again.')
+# Customer picker (search by name, NIC or phone) and quick-add on the sale form.
+# The picker never returns a customer's email or address.
+CUSTOMER_SEARCH_MIN = 2
+CUSTOMER_SEARCH_LIMIT = 20
+# Rows read when more than one word must match: the database filters on the first word
+# only and the other words are matched here, so read more than the 20 shown.
+CUSTOMER_SEARCH_FETCH = 200
+# Removed from the search text: they would change the meaning of the database filter.
+CUSTOMER_SEARCH_STRIP = str.maketrans('', '', ',()%*"\\')
+CUSTOMER_PICK_COLUMNS = 'CustomerID, FirstName, LastName, NIC, PhoneNumber'
+CUSTOMER_REQUIRED_MSG = 'Customer is required.'
+CUSTOMER_INVALID_MSG = 'Please select a valid customer.'
+CUSTOMER_CHECK_FAILED_MSG = 'Could not check the selected customer. Please try again.'
+CUSTOMER_EMAIL_WARNING = 'A customer with this email already exists.'
+# Quick-add only answers requests sent by the sale form script (a custom header that a
+# form on another site cannot send), on top of login_required.
+QUICK_ADD_HEADER = 'X-Requested-With'
+QUICK_ADD_HEADER_VALUE = 'XMLHttpRequest'
+QUICK_ADD_BAD_REQUEST_MSG = 'Add the customer from the Add New Customer form on the sale page.'
+QUICK_ADD_FAILED_MSG = 'Could not add the customer. Please try again.'
+DUPLICATE_CHECK_FAILED_MSG = 'Could not check for an existing customer. Please try again.'
+DUPLICATE_FIELD_MSGS = {
+    'NIC': 'A customer with this NIC number already exists.',
+    'PhoneNumber': 'A customer with this phone number already exists.',
+}
 SALE_ROLLBACK_FAILED_MSG = ('Sale {sale} was saved but the motorbike could not be marked as Sold, '
                             'and the sale could not be removed. Open the sale and check the '
                             'motorbike status.')
@@ -144,33 +171,18 @@ def _get_brand_model_lookups():
 
 def _get_form_options(current_nb_id=None, current_employee_id=None):
     """
-    Fetch dropdown options for the Sale Create and Edit forms.
+    Fetch dropdown options for the Sale Create and Edit forms. Customers are not
+    loaded here: the form searches them (customer_search) instead.
 
-    customer_options: (CustomerID, 'FirstName LastName') ordered by LastName.
     bike_options:     (NB_ID, label) - Available bikes only on Create.
                       On Edit, also includes the currently linked bike.
     employee_options: (EmployeeID, 'FirstName LastName') ordered by LastName.
 
     Returns:
-        customer_options, bike_options, employee_options, has_available_bikes
+        bike_options, employee_options, has_available_bikes, bike_prices, has_salespeople
     """
-    customer_options  = []
     bike_options      = []
     employee_options  = []
-
-    try:
-        cust = (
-            supabase.table('Customer')
-            .select('CustomerID, FirstName, LastName')
-            .order('LastName')
-            .execute()
-        )
-        customer_options = [
-            (r['CustomerID'], f"{r['FirstName']} {r['LastName']}")
-            for r in (cust.data or [])
-        ]
-    except Exception:
-        pass
 
     _, model_lookup = _get_brand_model_lookups()
 
@@ -236,8 +248,7 @@ def _get_form_options(current_nb_id=None, current_employee_id=None):
 
     employee_options, has_salespeople = _salesperson_options(current_employee_id)
 
-    return (customer_options, bike_options, employee_options, has_available_bikes, bike_prices,
-            has_salespeople)
+    return bike_options, employee_options, has_available_bikes, bike_prices, has_salespeople
 
 
 def _set_bike_status(nb_id, status):
@@ -293,6 +304,136 @@ def _remove_sale_after_failed_status(sale_id, nb_id):
         return True
     except Exception:
         return False
+
+
+def _customer_json(row):
+    """Picker entry for one Customer row: id, label, name, NIC and phone only."""
+    name = ' '.join(str(x).strip() for x in (row.get('FirstName'), row.get('LastName')) if x)
+    name = name or f"Customer {display_id(row.get('CustomerID'))}"
+    nic = str(row.get('NIC') or '').strip()
+    phone = str(row.get('PhoneNumber') or '').strip()
+    details = ', '.join(x for x in (f'NIC {nic}' if nic else '', phone) if x)
+    return {
+        'id': row.get('CustomerID'),
+        'label': f'{name} ({details})' if details else name,
+        'name': name,
+        'nic': nic,
+        'phone': phone,
+    }
+
+
+def _customer_search_tokens(raw):
+    """Lower-cased search words, or [] when the text is shorter than CUSTOMER_SEARCH_MIN."""
+    text = norm((raw or '').translate(CUSTOMER_SEARCH_STRIP))
+    if len(text) < CUSTOMER_SEARCH_MIN:
+        return []
+    return text.split()
+
+
+def _search_customers(raw):
+    """
+    Up to CUSTOMER_SEARCH_LIMIT picker entries matching every word, ordered by name.
+    The database filters on the first word (name, NIC or phone); every word is then
+    matched here with norm(). Raises on a database error.
+    """
+    tokens = _customer_search_tokens(raw)
+    if not tokens:
+        return []
+    pattern = f'*{tokens[0]}*'
+    rows = (
+        supabase.table('Customer')
+        .select(CUSTOMER_PICK_COLUMNS)
+        .or_(f'FirstName.ilike.{pattern},LastName.ilike.{pattern},'
+             f'NIC.ilike.{pattern},PhoneNumber.ilike.{pattern}')
+        .order('LastName')
+        .order('FirstName')
+        .limit(CUSTOMER_SEARCH_LIMIT if len(tokens) == 1 else CUSTOMER_SEARCH_FETCH)
+        .execute()
+    ).data or []
+
+    def haystack(r):
+        return ' '.join(norm(r.get(c)) for c in ('FirstName', 'LastName', 'NIC', 'PhoneNumber'))
+
+    matches = [r for r in rows if all(t in haystack(r) for t in tokens)]
+    return [_customer_json(r) for r in matches[:CUSTOMER_SEARCH_LIMIT]]
+
+
+def _selected_customer(customer_id):
+    """Picker entry of this customer, or None when it does not exist. Raises on a database error."""
+    rows = (
+        supabase.table('Customer')
+        .select(CUSTOMER_PICK_COLUMNS)
+        .eq('CustomerID', customer_id)
+        .limit(1)
+        .execute()
+    ).data or []
+    rows = [r for r in rows if r.get('CustomerID') == customer_id]
+    return _customer_json(rows[0]) if rows else None
+
+
+def _parse_customer(raw):
+    """(customer_id, picker entry, error) for a posted Customer_CustomerID; the customer must exist."""
+    raw = (raw or '').strip()
+    if not raw:
+        return None, None, CUSTOMER_REQUIRED_MSG
+    try:
+        customer_id = int(raw)
+    except ValueError:
+        return None, None, CUSTOMER_INVALID_MSG
+    if customer_id <= 0:
+        return None, None, CUSTOMER_INVALID_MSG
+    try:
+        entry = _selected_customer(customer_id)
+    except Exception:
+        return customer_id, None, CUSTOMER_CHECK_FAILED_MSG
+    if entry is None:
+        return None, None, CUSTOMER_INVALID_MSG
+    return customer_id, entry, None
+
+
+def _duplicate_customer(nic, phone):
+    """
+    {field, id, label, name, nic, phone} of an existing customer with this NIC or phone
+    number, or None. Two exact-match queries (no filter text is built from the values).
+    Raises on a database error.
+    """
+    for field, value in (('NIC', nic), ('PhoneNumber', phone)):
+        rows = (
+            supabase.table('Customer')
+            .select(CUSTOMER_PICK_COLUMNS)
+            .eq(field, value)
+            .limit(1)
+            .execute()
+        ).data or []
+        rows = [r for r in rows if norm(r.get(field)) == norm(value)]
+        if rows:
+            return {'field': field, **_customer_json(rows[0])}
+    return None
+
+
+def _email_in_use(email):
+    """True when another customer already has this email (case-insensitive). False on a database error."""
+    try:
+        rows = (
+            supabase.table('Customer')
+            .select('CustomerID, Email')
+            .ilike('Email', email)
+            .limit(10)
+            .execute()
+        ).data or []
+    except Exception:
+        return False
+    return any(norm(r.get('Email')) == norm(email) for r in rows)
+
+
+def _duplicate_field_from_error(error_text):
+    """'NIC' or 'PhoneNumber' when a unique-violation message names that column, else None."""
+    text = (error_text or '').lower()
+    if 'nic' in text:
+        return 'NIC'
+    if 'phone' in text:
+        return 'PhoneNumber'
+    return None
 
 
 def _reservation_order_for_sale(sale_id):
@@ -463,9 +604,9 @@ def index():
 def create():
     form_data = {}
     errors    = {}
+    selected_customer = None
 
-
-    (customer_options, bike_options, employee_options, has_available_bikes, bike_prices,
+    (bike_options, employee_options, has_available_bikes, bike_prices,
      has_salespeople) = _get_form_options()
 
     if request.method == 'GET':
@@ -480,14 +621,11 @@ def create():
         date_raw    = form_data.get('SaleDate', '').strip()
         amount_raw  = form_data.get('TotalAmount', '').strip()
 
-        customer_id = None
-        if not cust_id_raw:
-            errors['Customer_CustomerID'] = 'Customer is required.'
-        else:
-            try:
-                customer_id = int(cust_id_raw)
-            except ValueError:
-                errors['Customer_CustomerID'] = 'Please select a valid customer.'
+        customer_id, selected_customer, customer_error = _parse_customer(cust_id_raw)
+        if customer_error:
+            errors['Customer_CustomerID'] = customer_error
+            if customer_id is None:
+                form_data['Customer_CustomerID'] = ''
 
         nb_id = None
         if not nb_id_raw:
@@ -579,7 +717,7 @@ def create():
         form_data=form_data,
         errors=errors,
         is_edit=False,
-        customer_options=customer_options,
+        selected_customer=selected_customer,
         bike_options=bike_options,
         employee_options=employee_options,
         has_salespeople=has_salespeople,
@@ -621,9 +759,17 @@ def edit(sale_id):
         flash_error('Could not check whether this sale belongs to an online reservation, '
                     'so the motorbike cannot be changed right now.')
 
-    (customer_options, bike_options, employee_options, has_available_bikes, bike_prices,
+    (bike_options, employee_options, has_available_bikes, bike_prices,
      has_salespeople) = _get_form_options(current_nb_id=original_nb_id,
                                           current_employee_id=record.get('Employee_EmployeeID'))
+
+    # Preselect the saved customer in the picker; without it the picker shows the id only.
+    selected_customer = None
+    if record.get('Customer_CustomerID'):
+        try:
+            selected_customer = _selected_customer(record['Customer_CustomerID'])
+        except Exception:
+            selected_customer = None
 
     if request.method == 'POST':
         form_data = request.form.to_dict()
@@ -634,14 +780,11 @@ def edit(sale_id):
         date_raw    = form_data.get('SaleDate', '').strip()
         amount_raw  = form_data.get('TotalAmount', '').strip()
 
-        customer_id = None
-        if not cust_id_raw:
-            errors['Customer_CustomerID'] = 'Customer is required.'
-        else:
-            try:
-                customer_id = int(cust_id_raw)
-            except ValueError:
-                errors['Customer_CustomerID'] = 'Please select a valid customer.'
+        customer_id, selected_customer, customer_error = _parse_customer(cust_id_raw)
+        if customer_error:
+            errors['Customer_CustomerID'] = customer_error
+            if customer_id is None:
+                form_data['Customer_CustomerID'] = ''
 
         nb_id = None
         if bike_locked:
@@ -723,7 +866,7 @@ def edit(sale_id):
         errors=errors,
         is_edit=True,
         record=record,
-        customer_options=customer_options,
+        selected_customer=selected_customer,
         bike_options=bike_options,
         employee_options=employee_options,
         has_salespeople=has_salespeople,
@@ -735,6 +878,73 @@ def edit(sale_id):
         reservation_order_id=reservation_order_id,
         reservation_ref=format_order_ref(reservation_order_id) if reservation_order_id else None,
     )
+
+
+@bp.route('/customers/search')
+@login_required
+def customer_search():
+    """JSON picker entries for ?q= (at least 2 characters); [] for shorter text."""
+    try:
+        return jsonify(_search_customers(request.args.get('q', '')))
+    except Exception:
+        return jsonify({'error': 'Could not search customers. Please try again.'}), 500
+
+
+@bp.route('/customers/quick-add', methods=['POST'])
+@login_required
+def customer_quick_add():
+    """
+    Add a customer from the sale form (JSON or form fields) with the shared validator.
+    200 {ok: true, customer[, warning]}; 400 {ok: false, errors};
+    409 {ok: false, duplicate: {field, id, label, name, nic, phone}} when the NIC or
+    phone number already belongs to a customer.
+    """
+    if request.headers.get(QUICK_ADD_HEADER) != QUICK_ADD_HEADER_VALUE:
+        return jsonify({'ok': False, 'errors': {'form': QUICK_ADD_BAD_REQUEST_MSG}}), 400
+
+    data = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    if not isinstance(data, dict):
+        data = {}
+    cleaned, errors = validate_customer(data)
+    if errors:
+        return jsonify({'ok': False, 'errors': errors}), 400
+
+    try:
+        duplicate = _duplicate_customer(cleaned['NIC'], cleaned['PhoneNumber'])
+    except Exception:
+        return jsonify({'ok': False, 'errors': {'form': DUPLICATE_CHECK_FAILED_MSG}}), 500
+    if duplicate:
+        return jsonify({'ok': False, 'duplicate': duplicate}), 409
+
+    email_in_use = _email_in_use(cleaned['Email'])
+
+    try:
+        result = supabase.table('Customer').insert(cleaned).execute()
+    except Exception as e:
+        error_text = str(e)
+        if is_unique_violation(e) or 'duplicate' in error_text.lower() or 'unique' in error_text.lower():
+            # Another request added the same NIC or phone number after the check above.
+            try:
+                duplicate = _duplicate_customer(cleaned['NIC'], cleaned['PhoneNumber'])
+            except Exception:
+                duplicate = None
+            if duplicate:
+                return jsonify({'ok': False, 'duplicate': duplicate}), 409
+            field = _duplicate_field_from_error(error_text)
+            if field:
+                return jsonify({'ok': False, 'errors': {field: DUPLICATE_FIELD_MSGS[field]}}), 409
+            return jsonify({'ok': False, 'errors': {
+                'form': 'A duplicate value was detected. Please check the NIC and phone number.'}}), 409
+        return jsonify({'ok': False, 'errors': {'form': QUICK_ADD_FAILED_MSG}}), 500
+
+    rows = result.data or []
+    if not rows or rows[0].get('CustomerID') is None:
+        return jsonify({'ok': False, 'errors': {
+            'form': 'The customer was added but could not be read back. Search for them by NIC.'}}), 500
+    body = {'ok': True, 'customer': _customer_json(rows[0])}
+    if email_in_use:
+        body['warning'] = CUSTOMER_EMAIL_WARNING
+    return jsonify(body)
 
 
 @bp.route('/view/<int:sale_id>')

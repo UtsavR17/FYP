@@ -1,6 +1,6 @@
 {% extends 'layout/admin_layout.html' %}
 {% from 'components/form_field.html' import select_field, date_field,
-    number_field, readonly_field %}
+    number_field, readonly_field, text_field %}
 {% from 'components/alert.html' import warning_alert %}
 
 {% block title %}{{ 'Edit Sale' if is_edit else 'Record Sale' }}{% endblock %}
@@ -50,15 +50,40 @@
         <!-- Row 1: Customer | Bike -->
         <div class="row">
             <div class="col-md-6">
-                {{ select_field(
-                    name        = 'Customer_CustomerID',
-                    label       = 'Customer',
-                    options     = customer_options,
-                    selected    = form_data.get('Customer_CustomerID', ''),
-                    required    = True,
-                    error       = errors.get('Customer_CustomerID', ''),
-                    empty_label = '— Select a Customer —'
-                ) }}
+                {% set picked_id = selected_customer.id if selected_customer else form_data.get('Customer_CustomerID', '') %}
+                {% set picked_id = '' if picked_id is none else picked_id %}
+                {% set customer_error = errors.get('Customer_CustomerID', '') %}
+                <div class="mb-3 customer-picker" id="customer-picker"
+                     data-search-url="{{ url_for('sale.customer_search') }}"
+                     data-add-url="{{ url_for('sale.customer_quick_add') }}">
+                    <label for="customer-search" class="form-label">
+                        Customer <span class="required-star" aria-hidden="true">*</span>
+                    </label>
+                    <input type="hidden" id="Customer_CustomerID" name="Customer_CustomerID" value="{{ picked_id }}">
+                    <input type="text" id="customer-search"
+                           class="form-control {% if customer_error %}is-invalid{% endif %}"
+                           value="{{ selected_customer.label if selected_customer else '' }}"
+                           placeholder="Search by name, NIC or phone"
+                           autocomplete="off" role="combobox" aria-autocomplete="list"
+                           aria-expanded="false" aria-controls="customer-results"
+                           aria-describedby="customer-search-status">
+                    {% if customer_error %}
+                    <div class="invalid-feedback">{{ customer_error }}</div>
+                    {% endif %}
+                    <div id="customer-results" class="list-group customer-results" role="listbox" hidden></div>
+                    <div class="d-flex justify-content-between align-items-start gap-2 mt-1">
+                        <div id="customer-search-status" class="form-text text-muted mt-0" aria-live="polite">
+                        {%- if selected_customer %}Selected: {{ selected_customer.label }}
+                        {%- elif picked_id %}Selected: Customer {{ picked_id }}
+                        {%- else %}Type at least 2 characters of the name, NIC or phone number.{% endif -%}
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
+                                data-bs-toggle="modal" data-bs-target="#quickAddCustomerModal">
+                            <i class="fa-solid fa-user-plus me-1"></i>Add New Customer
+                        </button>
+                    </div>
+                    <div id="customer-notice" class="alert py-2 px-3 mt-2 mb-0 small" role="status" hidden></div>
+                </div>
             </div>
             <div class="col-md-6">
                 {% if is_edit and bike_locked %}
@@ -135,6 +160,46 @@
 </div>
 
 
+<!-- Quick-add customer (outside the sale form: the two forms are never nested) -->
+<div class="modal fade" id="quickAddCustomerModal" tabindex="-1" aria-labelledby="quickAddCustomerLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="quickAddCustomerForm" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="quickAddCustomerLabel">Add New Customer</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="quickAddAlert" class="alert alert-warning" role="alert" hidden></div>
+                    <div class="row">
+                        <div class="col-md-6">{{ text_field('FirstName', 'First Name', required=True) }}</div>
+                        <div class="col-md-6">{{ text_field('LastName', 'Last Name', required=True) }}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4">{{ text_field('NIC', 'NIC Number', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('PhoneNumber', 'Phone Number', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('HomeNumber', 'Home Number') }}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12">{{ text_field('Email', 'Email Address', required=True) }}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">{{ text_field('Street', 'Street', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('Town', 'Town', required=True) }}</div>
+                        <div class="col-md-2">{{ text_field('PostCode', 'Post Code') }}</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-accent" id="quickAddSave">
+                        <i class="fa-solid fa-user-plus me-2"></i>Add and Select
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <input type="hidden" id="bike-prices-data" value='{{ bike_prices | tojson }}'>
 
 <script>
@@ -155,4 +220,8 @@
 })();
 </script>
 
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/sale_form.js') }}"></script>
 {% endblock %}

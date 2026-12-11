@@ -30,5 +30,6 @@ venv/Scripts/python tests/fix5_mutate.py
 | `test_appt_create_status.py`, `appt_create_mutate.py` | Appointment Create: only Pending or Confirmed offered and accepted, employee required, Edit and the transition table unchanged |
 | `test_sale_flow.py`, `sale_flow_mutate.py` | Sale Create goes to the locked payment page (fallbacks to the Sale view or the list), double submit refused, no Edit in the Sales list, Edit kept on the Sale view |
 | `test_sale_hardening.py`, `sale_hardening_mutate.py` | Sales Spare Parts Stage 1: motorbike must be Available on Create (and on Edit when the bike changes), sale removed again when the bike cannot be marked Sold, shared customer validator used by Customer Create and Edit, Stock delete message names sales |
+| `test_sale_customer_picker.py`, `sale_customer_picker_mutate.py` | Sales Spare Parts Stage 3: customer search (2 characters, filter characters removed, every word matched, 20 results, no email or address), Add New Customer (script header, shared validator, NIC and phone duplicates, email warning, unique race), the picker on Sale Create and Edit, sale_form.js |
 
 Set `REPO=<other checkout>` to run the suites against another worktree.

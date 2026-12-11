@@ -3062,3 +3062,24 @@ label.form-label {
         transition: none;
     }
 }
+
+/* =============================================================================
+   Sale form: customer picker results (sale_form.js)
+   ============================================================================= */
+.customer-picker {
+    position: relative;
+}
+
+.customer-results {
+    position: absolute;
+    z-index: 1050;
+    left: 0;
+    right: 0;
+    max-height: 280px;
+    overflow-y: auto;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+.customer-results .list-group-item.active .text-muted {
+    color: inherit !important;
+}
