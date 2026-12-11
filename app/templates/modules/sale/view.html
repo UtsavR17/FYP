@@ -12,10 +12,12 @@
         <p class="page-header-subtitle">Sale details and payment information</p>
     </div>
     <div class="d-flex gap-2">
+        {% if not is_parts %}
         <a href="{{ url_for('sale.edit', sale_id=sale_id) }}"
            class="btn btn-outline-primary">
             <i class="fa-solid fa-pen me-2"></i>Edit Sale
         </a>
+        {% endif %}
         <a href="{{ url_for('sale.index') }}"
            class="btn btn-outline-secondary">
             <i class="fa-solid fa-arrow-left me-2"></i>Back to Sales
@@ -56,11 +58,62 @@
         <div class="col-md-6">
             {{ readonly_field('Salesperson', employee_name) }}
         </div>
+        {% if not is_parts %}
         <div class="col-md-12">
             {{ readonly_field('Motorbike', bike_label) }}
         </div>
+        {% endif %}
     </div>
 </div>
+
+{% if is_parts %}
+<!-- Spare-part sale: its items and whether the stock has been taken -->
+<div class="admin-card" id="sale-items">
+    <div class="mb-3">
+        <h3 style="font-size:1rem;font-weight:600;margin:0;">
+            Spare Parts
+            <span class="record-count-badge">{{ items | length if items is not none else 0 }}</span>
+        </h3>
+        <p class="mb-0 mt-1 small {{ 'text-success' if record.StockDeducted else 'text-muted' }}" id="sale-stock-status">
+            {{ stock_text }}
+        </p>
+    </div>
+    {% if items %}
+    <div class="table-responsive">
+        <table class="table admin-table">
+            <thead>
+                <tr>
+                    <th>Description</th>
+                    <th class="text-end">Quantity</th>
+                    <th class="text-end">Unit Price</th>
+                    <th class="text-end">Warranty (months)</th>
+                    <th class="text-end">Line Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td>{{ item.ItemDescription or '-' }}</td>
+                    <td class="text-end">{{ item.Quantity }}</td>
+                    <td class="text-end">Rs. {{ '{:,.2f}'.format(item.UnitPrice | float) }}</td>
+                    <td class="text-end">{{ item.Warranty_Months }}</td>
+                    <td class="text-end">Rs. {{ '{:,.2f}'.format(item._line_total) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="4" class="text-end">Grand Total</th>
+                    <th class="text-end">Rs. {{ '{:,.2f}'.format(items_total) }}</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% elif items is not none %}
+    <p class="table-empty-text">No items were found for this sale.</p>
+    {% endif %}
+</div>
+{% endif %}
 
 <!-- Payments (ISS-01) -->
 <div class="admin-card">

@@ -66,6 +66,15 @@ CATEGORIES_FAILED_MSG = 'Could not load the spare-part categories. Reload the pa
 # Database errors raised on purpose by the sale functions (RAISE EXCEPTION, and the
 # 'Not authorised.' check): their message is written for the admin and is shown as it is.
 READABLE_DB_CODES = ('P0001', '42501')
+SALE_TYPE_FILTERS = (('', 'All'), (SALE_TYPE_MOTORCYCLE, 'Motorcycle'), (SALE_TYPE_PARTS, 'Spare Part'))
+PARTS_LABEL = 'Spare parts'
+PARTS_EDIT_BLOCKED_MSG = ('Spare part sales cannot be edited. '
+                          'Delete and re-enter the sale if payments have not been taken.')
+PARTS_DELETED_MSG = 'Sale deleted.'
+PARTS_DELETE_FAILED_MSG = 'Could not delete the sale. Please try again.'
+PARTS_ITEMS_FAILED_MSG = 'Could not load the items of this sale.'
+STOCK_PENDING_TEXT = 'Stock: not deducted yet (deducted when the first payment is recorded)'
+STOCK_DONE_TEXT = 'Stock: deducted'
 
 # Customer picker (search by name, NIC or phone) and quick-add on the sale form.
 # The picker never returns a customer's email or address.
@@ -791,6 +800,82 @@ def _render_create_form(form_data, errors, selected_customer, items_json, bike_o
     )
 
 
+def _is_parts_sale(record):
+    return (record or {}).get('SaleType') == SALE_TYPE_PARTS
+
+
+def _sale_type(record):
+    """SaleType of a Sale row; rows saved before the column existed are Motorcycle sales."""
+    return (record or {}).get('SaleType') or SALE_TYPE_MOTORCYCLE
+
+
+def _parts_label(count):
+    return f"{PARTS_LABEL} ({count} item{'' if count == 1 else 's'})"
+
+
+def _label_parts_sales(records):
+    """
+    'Spare parts (N items)' for the spare-part sales of one list page, N being the number of
+    lines. All their items come from a single in_ query; on an error the label stays
+    'Spare parts'.
+    """
+    ids = [r['SaleID'] for r in records if _is_parts_sale(r) and r.get('SaleID') is not None]
+    if not ids:
+        return
+    try:
+        rows = (
+            supabase.table('Sale_Item')
+            .select('Sale_SaleID, SaleItemID')
+            .in_('Sale_SaleID', ids)
+            .execute()
+        ).data or []
+    except Exception:
+        return
+    counts = {}
+    for row in rows:
+        counts[row.get('Sale_SaleID')] = counts.get(row.get('Sale_SaleID'), 0) + 1
+    for r in records:
+        if _is_parts_sale(r):
+            r['_bike_label'] = _parts_label(counts.get(r.get('SaleID'), 0))
+
+
+def _sale_items(sale_id):
+    """(lines with '_line_total', grand total) of a spare-part sale, in one query. Raises on error."""
+    rows = (
+        supabase.table('Sale_Item')
+        .select('SaleItemID, ItemDescription, Quantity, UnitPrice, Warranty_Months')
+        .eq('Sale_SaleID', sale_id)
+        .order('SaleItemID')
+        .execute()
+    ).data or []
+    total = 0.0
+    for row in rows:
+        row['_line_total'] = round(int(row.get('Quantity') or 0) * float(row.get('UnitPrice') or 0), 2)
+        total += row['_line_total']
+    return rows, round(total, 2)
+
+
+def _delete_spare_part_sale(sale_id):
+    """
+    Delete a spare-part sale with delete_spare_part_sale. The database refuses it while
+    payments exist and puts the stock back only when it was deducted.
+    """
+    try:
+        supabase.rpc('delete_spare_part_sale', {'p_sale_id': sale_id}).execute()
+    except Exception as e:
+        message = getattr(e, 'message', None)
+        if isinstance(message, str) and message.strip():
+            if getattr(e, 'code', None) in READABLE_DB_CODES:
+                flash_error(message.strip())
+            else:
+                flash_error(f'Could not delete the sale: {message.strip()}')
+        else:
+            flash_error(PARTS_DELETE_FAILED_MSG)
+        return redirect(url_for('sale.index'))
+    flash_success(PARTS_DELETED_MSG)
+    return redirect(url_for('sale.index'))
+
+
 def _reservation_order_for_sale(sale_id):
     """
     OrderID of the online reservation that created this sale, or None.
@@ -868,7 +953,7 @@ def _enrich_sales(all_records):
         sale['_customer_name'] = customer_lookup.get(
             sale.get('Customer_CustomerID'), '-'
         )
-        sale['_bike_label'] = bike_lookup.get(
+        sale['_bike_label'] = PARTS_LABEL if _is_parts_sale(sale) else bike_lookup.get(
             sale.get('New_MotorBike_NB_ID'), '-'
         )
         emp_id = sale.get('Employee_EmployeeID')
@@ -904,6 +989,9 @@ def _add_payment_status(sales):
 def index():
     search_query = request.args.get('q', '').strip()
     page = request.args.get('page', 1, type=int)
+    type_filter = request.args.get('type', '').strip()
+    if type_filter not in (SALE_TYPE_MOTORCYCLE, SALE_TYPE_PARTS):
+        type_filter = ''
 
     try:
         result = (
@@ -916,6 +1004,9 @@ def index():
     except Exception as e:
         flash_error(f'Could not load sales: {str(e)}')
         all_records = []
+
+    if type_filter:
+        all_records = [r for r in all_records if _sale_type(r) == type_filter]
 
     all_records = _enrich_sales(all_records)
     _add_payment_status(all_records)
@@ -946,11 +1037,14 @@ def index():
         ]
 
     pagination = paginate(all_records, page, per_page=10)
+    _label_parts_sales(pagination['records'])
 
     return render_template(
         'modules/sale/list.html',
         pagination=pagination,
-        search_query=search_query
+        search_query=search_query,
+        type_filter=type_filter,
+        type_filters=SALE_TYPE_FILTERS,
     )
 
 
@@ -1099,6 +1193,10 @@ def edit(sale_id):
     except Exception:
         flash_error(f'Sale ID {sale_id} was not found.')
         return redirect(url_for('sale.index'))
+
+    if _is_parts_sale(record):
+        flash_error(PARTS_EDIT_BLOCKED_MSG)
+        return redirect(url_for('sale.view', sale_id=sale_id))
 
     original_nb_id = record.get('New_MotorBike_NB_ID')
     errors         = {}
@@ -1347,20 +1445,30 @@ def view(sale_id):
     except Exception:
         pass
 
-    # Resolve Bike label
-    bike_label = '—'
-    _, model_lookup = _get_brand_model_lookups()
-    try:
-        b = (
-            supabase.table('New_MotorBike')
-            .select('NB_ID, Year, Model_Model_No, Status, Color_Color')
-            .eq('NB_ID', record.get('New_MotorBike_NB_ID'))
-            .single()
-            .execute()
-        )
-        bike_label = _bike_label_from_row(b.data, model_lookup)
-    except Exception:
-        pass
+    # Spare-part sale: its items (one query) instead of a motorbike
+    is_parts = _is_parts_sale(record)
+    items, items_total = [], None
+    bike_label = '-'
+    if is_parts:
+        try:
+            items, items_total = _sale_items(sale_id)
+        except Exception:
+            items = None
+            flash_error(PARTS_ITEMS_FAILED_MSG)
+    else:
+        # Resolve Bike label
+        _, model_lookup = _get_brand_model_lookups()
+        try:
+            b = (
+                supabase.table('New_MotorBike')
+                .select('NB_ID, Year, Model_Model_No, Status, Color_Color')
+                .eq('NB_ID', record.get('New_MotorBike_NB_ID'))
+                .single()
+                .execute()
+            )
+            bike_label = _bike_label_from_row(b.data, model_lookup)
+        except Exception:
+            pass
 
     # Resolve Employee name (online reservations have no salesperson)
     employee_name = NO_EMPLOYEE_LABEL
@@ -1406,6 +1514,10 @@ def view(sale_id):
         sale_id=sale_id,
         customer_name=customer_name,
         bike_label=bike_label,
+        is_parts=is_parts,
+        items=items,
+        items_total=items_total,
+        stock_text=(STOCK_DONE_TEXT if record.get('StockDeducted') else STOCK_PENDING_TEXT) if is_parts else None,
         employee_name=employee_name,
         payments=payments,
         pay_summary=pay_summary,
@@ -1433,16 +1545,18 @@ def delete(sale_id):
         )
         return redirect(url_for('sale.index'))
 
-    # Fetch the linked bike ID before deleting
+    # Fetch the linked bike ID (and the sale type) before deleting
     nb_id = None
     try:
         result = (
             supabase.table('Sale')
-            .select('New_MotorBike_NB_ID')
+            .select('New_MotorBike_NB_ID, SaleType')
             .eq('SaleID', sale_id)
             .single()
             .execute()
         )
+        if _is_parts_sale(result.data):
+            return _delete_spare_part_sale(sale_id)
         nb_id = result.data.get('New_MotorBike_NB_ID')
     except Exception:
         pass

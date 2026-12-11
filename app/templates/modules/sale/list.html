@@ -15,7 +15,7 @@
             Sales
             <span class="record-count-badge">{{ pagination.total }}</span>
         </h2>
-        <p class="page-header-subtitle">Manage motorbike sales records</p>
+        <p class="page-header-subtitle">Manage motorbike and spare part sales</p>
     </div>
     <a href="{{ url_for('sale.create') }}" class="btn btn-accent">
         <i class="fa-solid fa-plus me-2"></i>Record Sale
@@ -30,6 +30,28 @@
         'Search by customer, bike or employee...'
     ) }}
 
+    <form method="GET" action="{{ url_for('sale.index') }}" class="oo-filter-form">
+        {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+        <div class="oo-filter-field">
+            <label for="sale-type-filter" class="form-label">Type</label>
+            <select id="sale-type-filter" name="type" class="form-select form-select-sm">
+                {% for value, label in type_filters %}
+                <option value="{{ value }}" {% if value == type_filter %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="oo-filter-actions">
+            <button type="submit" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-filter me-1"></i>Apply
+            </button>
+            {% if type_filter %}
+            <a href="{{ url_for('sale.index', q=search_query or None) }}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-xmark me-1"></i>Clear filter
+            </a>
+            {% endif %}
+        </div>
+    </form>
+
     {% if search_query %}
         {{ info_alert('Showing results for: <strong>' ~ search_query ~ '</strong>') }}
     {% endif %}
@@ -37,7 +59,8 @@
     {% call data_table(
         ['Sale ID', 'Customer', 'Bike', 'Salesperson', 'Sale Date', 'Total Amount', 'Payment'],
         total=pagination.total,
-        empty_message='No sales recorded yet. Use Record Sale to add a new sale.'
+        empty_message=('No sales match these filters.' if (search_query or type_filter)
+                       else 'No sales recorded yet. Use Record Sale to add a new sale.')
     ) %}
         {% for row in pagination.records %}
         <tr>
@@ -89,7 +112,7 @@
         {% endfor %}
     {% endcall %}
 
-    {{ pagination_controls(pagination, 'sale.index', search_query) }}
+    {{ pagination_controls(pagination, 'sale.index', search_query, params={'type': type_filter or None}) }}
 
 </div>
 
