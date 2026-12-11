@@ -4,7 +4,7 @@ from app.modules.payment import bp
 from app.auth.decorators import login_required
 from app.supabase_client import supabase
 from app.utils.pagination import paginate
-from app.utils.flash_messages import flash_success, flash_error
+from app.utils.flash_messages import flash_success, flash_error, flash_warning
 from app.utils.validators import is_positive_number
 from app.utils.order_ref import format_order_ref, parse_order_query
 from app.utils.ids import display_id, legacy_ref, parse_id_query, typed_id
@@ -38,6 +38,13 @@ PAYABLE_APPOINTMENT_STATUSES = ('Confirmed', 'In Progress', 'Completed')
 
 # Money is NUMERIC(10,2); amounts closer than half a cent are equal.
 CENT = 0.005
+
+# Spare-part sales (Sale.SaleType). Their stock is deducted by the payment_deduct_stock
+# trigger when the first payment is saved or moved onto the sale. When the stock is short
+# the trigger refuses the payment with a message that starts with STOCK_REFUSED_PREFIX.
+STOCK_REFUSED_PREFIX = 'Payment not recorded:'
+STOCK_REFUSED_ADVICE = ('Nothing was saved. If the stock cannot be supplied, open Sale {sale} '
+                        'and delete it, then record a new sale with the quantity available.')
 
 PAYMENT_TYPE_HELP = (
     'Full Payment settles the whole remaining balance. Deposit is a first, partial payment. '
@@ -496,6 +503,15 @@ def _bike_text(brand, model, year=None, colour=None):
     return text or '-'
 
 
+def _stock_refusal(error):
+    """The trigger's 'Payment not recorded: ...' message, or None for any other error."""
+    message = getattr(error, 'message', None)
+    if not isinstance(message, str):
+        message = str(error)
+    message = message.strip()
+    return message if message.startswith(STOCK_REFUSED_PREFIX) else None
+
+
 def _sale_context(sale_id, exclude_payment_id=None):
     """
     Read-only context for a sale payment: bike (brand, model, year, colour, VIN),
@@ -871,7 +887,12 @@ def create():
                 return redirect(done_url)
             except Exception as e:
                 error_msg = str(e)
-                if 'duplicate' in error_msg.lower() or 'unique' in error_msg.lower():
+                refusal = _stock_refusal(e)
+                if refusal:
+                    # Short stock on a spare-part sale: the trigger cancelled the payment.
+                    flash_error(refusal)
+                    flash_warning(STOCK_REFUSED_ADVICE.format(sale=parsed.get('Sale_SaleID')))
+                elif 'duplicate' in error_msg.lower() or 'unique' in error_msg.lower():
                     errors['Appointment_AppointmentID'] = (
                         'This appointment already has a conflicting payment record.'
                     )
@@ -956,7 +977,12 @@ def edit(payment_id):
                 return redirect(url_for('payment.index'))
             except Exception as e:
                 error_msg = str(e)
-                if 'duplicate' in error_msg.lower() or 'unique' in error_msg.lower():
+                refusal = _stock_refusal(e)
+                if refusal:
+                    # Moved onto a spare-part sale whose stock is short: the trigger refused it.
+                    flash_error(refusal)
+                    flash_warning(STOCK_REFUSED_ADVICE.format(sale=parsed.get('Sale_SaleID')))
+                elif 'duplicate' in error_msg.lower() or 'unique' in error_msg.lower():
                     errors['Appointment_AppointmentID'] = (
                         'This appointment already has a conflicting payment record.'
                     )
