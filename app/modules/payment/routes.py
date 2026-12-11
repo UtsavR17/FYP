@@ -42,9 +42,11 @@ CENT = 0.005
 # Spare-part sales (Sale.SaleType). Their stock is deducted by the payment_deduct_stock
 # trigger when the first payment is saved or moved onto the sale. When the stock is short
 # the trigger refuses the payment with a message that starts with STOCK_REFUSED_PREFIX.
+SPARE_PART_SALE = 'Spare Part'
 STOCK_REFUSED_PREFIX = 'Payment not recorded:'
 STOCK_REFUSED_ADVICE = ('Nothing was saved. If the stock cannot be supplied, open Sale {sale} '
                         'and delete it, then record a new sale with the quantity available.')
+ITEMS_SHOWN = 3
 
 PAYMENT_TYPE_HELP = (
     'Full Payment settles the whole remaining balance. Deposit is a first, partial payment. '
@@ -512,20 +514,67 @@ def _stock_refusal(error):
     return message if message.startswith(STOCK_REFUSED_PREFIX) else None
 
 
+def _plural(count, word):
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _items_summary(sale_id):
+    """
+    Lines, units and up to ITEMS_SHOWN descriptions of a spare-part sale (one query), plus
+    the text shown on the payment card. Raises on a database error.
+    """
+    rows = (
+        supabase.table('Sale_Item')
+        .select('ItemDescription, Quantity')
+        .eq('Sale_SaleID', sale_id)
+        .order('SaleItemID')
+        .execute()
+    ).data or []
+    units = sum(int(r.get('Quantity') or 0) for r in rows)
+    descriptions = [str(r.get('ItemDescription') or '').strip() or '-' for r in rows[:ITEMS_SHOWN]]
+    text = f"Spare parts: {_plural(len(rows), 'line')}, {_plural(units, 'unit')}"
+    if descriptions:
+        text += ' - ' + ', '.join(descriptions)
+    if len(rows) > ITEMS_SHOWN:
+        text += f' and {len(rows) - ITEMS_SHOWN} more'
+    return {'lines': len(rows), 'units': units, 'descriptions': descriptions, 'text': text}
+
+
 def _sale_context(sale_id, exclude_payment_id=None):
     """
-    Read-only context for a sale payment: bike (brand, model, year, colour, VIN),
-    customer, sale date and the balance. Raises LookupError when the sale does
-    not exist; other database errors are raised as they are.
+    Read-only context for a sale payment: customer, sale date, the balance and
+    sale_type. A Motorcycle sale adds its bike (brand, model, year, colour, VIN);
+    a Spare Part sale adds items_summary and items_text and has no bike fields.
+    Raises LookupError when the sale does not exist; other database errors are
+    raised as they are.
     """
     rows = (
         supabase.table('Sale')
-        .select('SaleID, Customer_CustomerID, New_MotorBike_NB_ID, SaleDate, TotalAmount')
+        .select('SaleID, Customer_CustomerID, New_MotorBike_NB_ID, SaleDate, TotalAmount, SaleType')
         .eq('SaleID', sale_id).execute()
     ).data or []
     if not rows:
         raise LookupError(sale_id)
     sale = rows[0]
+    summary = payment_summary(sale.get('TotalAmount'), _payment_history('Sale_SaleID', sale_id),
+                              exclude_payment_id)
+    context = {
+        'kind':          'sale',
+        'sale_id':       sale_id,
+        'sale_type':     sale.get('SaleType') or 'Motorcycle',
+        'customer_name': _customer_name(sale.get('Customer_CustomerID')),
+        'sale_date':     sale.get('SaleDate'),
+        'total_amount':  summary['total'],
+        'total_paid':    summary['paid'],
+        'remaining':     summary['balance'],
+        'status':        summary['status'],
+    }
+    if context['sale_type'] == SPARE_PART_SALE:
+        items = _items_summary(sale_id)
+        context['items_summary'] = items
+        context['items_text'] = items['text']
+        return context
+
     bike = {}
     if sale.get('New_MotorBike_NB_ID'):
         b = (
@@ -535,24 +584,15 @@ def _sale_context(sale_id, exclude_payment_id=None):
         ).data or []
         bike = b[0] if b else {}
     model, brand = _model_and_brand(bike.get('Model_Model_No'))
-    summary = payment_summary(sale.get('TotalAmount'), _payment_history('Sale_SaleID', sale_id),
-                              exclude_payment_id)
-    return {
-        'kind':          'sale',
-        'sale_id':       sale_id,
-        'customer_name': _customer_name(sale.get('Customer_CustomerID')),
-        'brand':         brand,
-        'model':         model,
-        'year':          bike.get('Year'),
-        'colour':        bike.get('Color_Color'),
-        'vin':           bike.get('VIN'),
-        'bike':          _bike_text(brand, model, bike.get('Year'), bike.get('Color_Color')),
-        'sale_date':     sale.get('SaleDate'),
-        'total_amount':  summary['total'],
-        'total_paid':    summary['paid'],
-        'remaining':     summary['balance'],
-        'status':        summary['status'],
-    }
+    context.update({
+        'brand':  brand,
+        'model':  model,
+        'year':   bike.get('Year'),
+        'colour': bike.get('Color_Color'),
+        'vin':    bike.get('VIN'),
+        'bike':   _bike_text(brand, model, bike.get('Year'), bike.get('Color_Color')),
+    })
+    return context
 
 
 def _appointment_context(appt_id, exclude_payment_id=None):

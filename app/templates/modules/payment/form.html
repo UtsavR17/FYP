@@ -90,8 +90,11 @@
         <div id="payment-context" class="payment-context mt-2" {% if not context %}hidden{% endif %}>
             <dl class="payment-context-grid">
                 {% if mode == 'sale' %}
-                <div><dt>Motorbike</dt><dd data-ctx="bike">{{ context.bike if context else '-' }}</dd></div>
-                <div><dt>VIN</dt><dd data-ctx="vin">{{ (context.vin if context else None) or '-' }}</dd></div>
+                {# A Motorcycle sale shows its bike; a Spare Part sale shows its items instead. #}
+                {% set parts_sale = context and context.sale_type == 'Spare Part' %}
+                <div data-ctx-group="Motorcycle" {% if parts_sale %}hidden{% endif %}><dt>Motorbike</dt><dd data-ctx="bike">{{ context.bike if context and not parts_sale else '-' }}</dd></div>
+                <div data-ctx-group="Motorcycle" {% if parts_sale %}hidden{% endif %}><dt>VIN</dt><dd data-ctx="vin">{{ (context.vin if context and not parts_sale else None) or '-' }}</dd></div>
+                <div data-ctx-group="Spare Part" class="payment-context-wide" {% if not parts_sale %}hidden{% endif %}><dt>Items</dt><dd data-ctx="items_text">{{ context.items_text if parts_sale else '-' }}</dd></div>
                 <div><dt>Customer</dt><dd data-ctx="customer_name">{{ (context.customer_name if context else None) or '-' }}</dd></div>
                 <div><dt>Sale date</dt><dd data-ctx="sale_date">{{ (context.sale_date if context else None) or '-' }}</dd></div>
                 {% else %}
@@ -243,6 +246,10 @@
             var v = data[el.dataset.ctx];
             el.textContent = (v === null || v === undefined || v === '') ? '-'
                 : (el.hasAttribute('data-money') ? formatRs(v) : String(v));
+        });
+        var saleType = data.sale_type || 'Motorcycle';
+        contextCard.querySelectorAll('[data-ctx-group]').forEach(function (el) {
+            el.hidden = el.dataset.ctxGroup !== saleType;
         });
         contextCard.hidden = false;
         remaining = Number(data.remaining);

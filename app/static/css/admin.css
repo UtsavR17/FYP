@@ -3096,3 +3096,8 @@ label.form-label {
 .sale-parts-table .part-note {
     font-size: 0.78rem;
 }
+
+/* Payment card: the items of a spare-part sale use the full width */
+.payment-context-grid .payment-context-wide {
+    grid-column: 1 / -1;
+}
