@@ -3288,3 +3288,190 @@ label.form-label {
         font-size: 1.1rem;
     }
 }
+
+
+/* ===========================================================================
+   EMPLOYEE PORTAL ADMIN (Task 50)
+   Role mechanic flag, Employee portal card and list badges, Employee Leaves,
+   Attendance and the dashboard pills. New rules only.
+   =========================================================================== */
+
+/* Role list: Mechanic yes / no */
+.emp-flag-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.emp-flag-yes {
+    background-color: rgba(34, 197, 94, 0.12);
+    color: #15803d;
+}
+
+.emp-flag-no {
+    background-color: rgba(107, 114, 128, 0.12);
+    color: #4b5563;
+}
+
+/* Employee edit: Portal Access card */
+.emp-portal-badge {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 10px;
+    background-color: rgba(34, 197, 94, 0.12);
+    color: #15803d;
+}
+
+.emp-portal-text {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.emp-portal-url {
+    word-break: break-all;
+}
+
+/* Employee list: Portal and On leave badges next to the name */
+.emp-list-badge {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.emp-list-badge-portal {
+    background-color: rgba(59, 130, 246, 0.12);
+    color: #1d4ed8;
+}
+
+.emp-list-badge-leave {
+    background-color: rgba(251, 191, 36, 0.18);
+    color: #b45309;
+}
+
+/* Employee Leaves list */
+.el-nowrap {
+    white-space: nowrap;
+}
+
+.el-search-field {
+    min-width: 220px;
+}
+
+.el-toggle-field {
+    min-width: 0;
+    padding-bottom: 4px;
+}
+
+.el-status-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.el-status-applied {
+    background-color: rgba(251, 191, 36, 0.15);
+    color: #b45309;
+}
+
+.el-status-approved {
+    background-color: rgba(34, 197, 94, 0.12);
+    color: #15803d;
+}
+
+.el-status-rejected {
+    background-color: rgba(239, 68, 68, 0.1);
+    color: #b91c1c;
+}
+
+.el-status-cancelled {
+    background-color: rgba(107, 114, 128, 0.12);
+    color: #4b5563;
+}
+
+/* Attendance */
+.att-note {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.att-summary-name {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0 0 8px;
+}
+
+.att-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: flex-end;
+}
+
+.att-flag {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.att-flag-open {
+    background-color: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+}
+
+.att-flag-capped {
+    background-color: rgba(251, 191, 36, 0.18);
+    color: #b45309;
+}
+
+.att-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+    margin: 0;
+}
+
+.att-summary-grid dt {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.att-summary-grid dd {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.admin-table tbody tr.att-row-open td {
+    background-color: rgba(22, 163, 74, 0.06);
+}
+
+/* Dashboard pills (used with .oo-tile-pill) */
+.oo-tile-pill.emp-tile-pill-leave {
+    background-color: rgba(251, 191, 36, 0.18);
+    color: #b45309;
+}
+
+.oo-tile-pill.emp-tile-pill-open {
+    background-color: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+}

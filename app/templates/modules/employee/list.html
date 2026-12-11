@@ -29,7 +29,7 @@
     {{ search_bar(
         url_for('employee.index'),
         search_query,
-        'Search by name, phone or role...'
+        'Search by name, phone, email or role...'
     ) }}
 
     {% if search_query %}
@@ -37,7 +37,7 @@
     {% endif %}
 
     {% call data_table(
-        ['ID', 'Full Name', 'Phone', 'Role', 'Supervisor'],
+        ['ID', 'Full Name', 'Phone', 'Email', 'Role', 'Supervisor'],
         total=pagination.total,
         empty_message='No employees found. Add your first employee to get started.'
     ) %}
@@ -46,8 +46,11 @@
             <td class="text-muted" style="width: 60px;">{{ row.EmployeeID }}</td>
             <td>
                 <strong>{{ row.FirstName }} {{ row.LastName }}</strong>
+                {% if row._has_login %}<span class="emp-list-badge emp-list-badge-portal" title="Has an Employee Portal login">Portal</span>{% endif %}
+                {% if row._on_leave %}<span class="emp-list-badge emp-list-badge-leave" title="Applied or approved leave covers today">On leave</span>{% endif %}
             </td>
             <td>{{ row.Phone }}</td>
+            <td>{{ row.Email or '' }}</td>
             <td>
                 <span class="role-badge">{{ row._role_name }}</span>
             </td>

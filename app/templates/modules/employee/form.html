@@ -79,8 +79,19 @@
             </div>
         </div>
 
-        <!-- Row 3: Supervisor (optional) -->
+        <!-- Row 3: Email (optional, Task 50) | Supervisor (optional) -->
         <div class="row">
+            <div class="col-md-6">
+                {{ text_field(
+                    name        = 'Email',
+                    label       = 'Email',
+                    value       = form_data.get('Email', ''),
+                    required    = False,
+                    error       = errors.get('Email', ''),
+                    placeholder = 'name@example.com',
+                    help_text   = 'Optional. Needed for an Employee Portal login. Maximum 100 characters.'
+                ) }}
+            </div>
             <div class="col-md-6">
                 {{ select_field(
                     name        = 'SupervisorID',
@@ -108,4 +119,69 @@
     </form>
 </div>
 
+{% if is_edit %}
+<!-- Employee Portal access (Task 50) -->
+<div class="form-card emp-portal-card">
+    <p class="form-section-title">Portal Access</p>
+
+    {% if has_login %}
+        <p class="mb-2">
+            <span class="emp-portal-badge"><i class="fa-solid fa-circle-check me-1"></i>Portal login active</span>
+        </p>
+        <p class="emp-portal-text mb-3">
+            The employee signs in at <code class="emp-portal-url">{{ portal_login_url }}</code>
+        </p>
+        {% if login_shared %}
+            <p class="text-muted small mb-0">
+                <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>{{ shared_login_msg }}
+            </p>
+        {% else %}
+            <form method="POST" class="d-inline"
+                  action="{{ url_for('employee.reset_portal_password', employee_id=record.EmployeeID) }}"
+                  onsubmit="return confirm('Reset this employee\'s portal password? The current password will stop working.');">
+                <button type="submit" class="btn btn-outline-secondary">
+                    <i class="fa-solid fa-key me-2"></i>Reset Portal Password
+                </button>
+            </form>
+        {% endif %}
+    {% else %}
+        <p class="emp-portal-text mb-3">
+            This employee has no Employee Portal login yet. The login uses the saved email address
+            and a temporary password that is shown once.
+        </p>
+        {% if record.Email %}
+            <form method="POST" class="d-inline"
+                  action="{{ url_for('employee.create_login', employee_id=record.EmployeeID) }}"
+                  onsubmit="return confirm('Create a portal login with the saved email address? A temporary password will be shown once.');">
+                <button type="submit" class="btn btn-accent">
+                    <i class="fa-solid fa-user-plus me-2"></i>Create Portal Login
+                </button>
+            </form>
+        {% else %}
+            <p class="text-muted small mb-0">
+                <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>Add an email address above and save the employee before creating a portal login.
+            </p>
+        {% endif %}
+    {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Task 50 (same as the Supplier page, Task 35): the one-time temporary password
+    // alert must not auto-dismiss. It closes only when the admin clicks its close button.
+    document.querySelectorAll('.flash-container .alert').forEach(function (alertEl) {
+        if (!alertEl.querySelector('[data-sp-keep-open]')) return;
+        var closedByUser = false;
+        var closeBtn = alertEl.querySelector('.btn-close');
+        window.addEventListener('click', function (event) {
+            if (closeBtn && closeBtn.contains(event.target)) closedByUser = true;
+        }, true);
+        alertEl.addEventListener('close.bs.alert', function (event) {
+            if (!closedByUser) event.preventDefault();
+        });
+    });
+</script>
 {% endblock %}
