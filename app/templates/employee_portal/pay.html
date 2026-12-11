@@ -1,0 +1,59 @@
+{% extends 'employee_portal/base.html' %}
+
+{% block title %}Pay{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">Pay</h2>
+        <p class="page-header-subtitle">Estimated gross pay for the last 6 months</p>
+    </div>
+</div>
+
+<div class="alert alert-info ep-notice" role="note">
+    <i class="fa-solid fa-circle-info me-2"></i>This is a gross estimate based on clocked hours multiplied by your role's hourly rate. It does not include deductions, contributions or adjustments and is not a payslip.
+</div>
+
+<div class="admin-card">
+    {% if months %}
+    <div class="table-responsive">
+        <table class="table admin-table ep-table">
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th class="text-end">Hours</th>
+                    <th class="text-end">Hourly Rate</th>
+                    <th class="text-end">Estimated Pay</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for month in months %}
+                <tr class="{% if month._current %}ep-row-current{% endif %}">
+                    <td>
+                        {{ month._label }}
+                        {% if month._current %}<span class="ep-current-badge">This month</span>{% endif %}
+                    </td>
+                    <td class="text-end">{{ month._hours }}</td>
+                    <td class="text-end">{{ month._rate }}</td>
+                    <td class="text-end">{{ month._pay }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="ep-total-row">
+                    <th>Total</th>
+                    <th class="text-end">{{ totals.hours }}</th>
+                    <th></th>
+                    <th class="text-end">{{ totals.pay }}</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% else %}
+    <div class="ep-empty">
+        <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+        <p class="mb-0">No pay to show yet. Your estimate appears after your first completed shift.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

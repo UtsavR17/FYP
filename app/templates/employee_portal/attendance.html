@@ -1,0 +1,58 @@
+{% extends 'employee_portal/base.html' %}
+
+{% block title %}Attendance{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">Attendance</h2>
+        <p class="page-header-subtitle">Clock in when you start and clock out when you finish. Times are Mauritius time.</p>
+    </div>
+</div>
+
+{% set next_page = 'attendance' %}
+{% include 'employee_portal/_clock_card.html' %}
+
+<div class="admin-card">
+    <div class="mb-3">
+        <h3 class="sp-card-title">Recent Shifts</h3>
+        <p class="sp-card-subtitle">Your 30 most recent shifts. Each shift counts at most 12 hours.</p>
+    </div>
+
+    {% if shifts %}
+    <div class="table-responsive">
+        <table class="table admin-table ep-table">
+            <thead>
+                <tr><th>Date</th><th>In</th><th>Out</th><th class="text-end">Hours</th></tr>
+            </thead>
+            <tbody>
+                {% for shift in shifts %}
+                <tr class="{% if shift._open %}ep-row-open{% endif %}">
+                    <td class="ep-nowrap">{{ shift._date }}</td>
+                    <td>{{ shift._in }}</td>
+                    <td>
+                        {% if shift._open %}
+                            <span class="ep-open-badge">Open</span>
+                        {% else %}
+                            {{ shift._out }}
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {{ shift._hours }}
+                        {% if shift._capped %}
+                            <div class="ep-capped-note">Counted as 12 hours. Ask your manager to correct it.</div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="ep-empty">
+        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+        <p class="mb-0">No shifts recorded yet. Use Clock in when you start work.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

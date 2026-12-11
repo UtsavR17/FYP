@@ -1,0 +1,39 @@
+{# employee_portal/_job_table.html: one jobs table (Task 50). Needs rows and mode ('mine' or 'available'). #}
+<div class="table-responsive">
+    <table class="table admin-table ep-table">
+        <thead>
+            <tr>
+                <th>Date and Time</th><th>Bike</th><th>Customer</th><th>Services</th>
+                <th>Type</th><th>Status</th><th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for job in rows %}
+            <tr>
+                <td class="ep-nowrap"><strong>{{ job._date }}</strong><div class="ep-muted">{{ job._time }}</div></td>
+                <td>
+                    {{ job.bike_label or '' }}
+                    {% if job.registration_number %}<div class="ep-muted">{{ job.registration_number }}</div>{% endif %}
+                </td>
+                <td>{{ job.customer_name or '' }}</td>
+                <td>{{ job.services or 'Not specified' }}</td>
+                <td><span class="appt-type-badge appt-type-{{ job._type_class }}">{{ job.appointment_type or '' }}</span></td>
+                <td><span class="appt-status-badge appt-status-{{ job._status_class }}">{{ job.status or '' }}</span></td>
+                <td class="text-end">
+                    {% if mode == 'available' %}
+                    <form method="POST" action="{{ url_for('employee_portal.take_job', appointment_id=job.appointment_id) }}"
+                          data-ep-once data-ep-confirm="Take the job on {{ job._date }} at {{ job._time }}?">
+                        <button type="submit" class="btn btn-sm btn-accent">Take job</button>
+                    </form>
+                    {% elif job._can_release %}
+                    <form method="POST" action="{{ url_for('employee_portal.release_job', appointment_id=job.appointment_id) }}"
+                          data-ep-once data-ep-confirm="Release the job on {{ job._date }} at {{ job._time }}? It goes back to the available jobs.">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Release</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
