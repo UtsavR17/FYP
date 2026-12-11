@@ -284,6 +284,11 @@ class PartsView(IntegrationBase):
         self.assertEqual(r.status_code, 200)
         self.assertIn('Could not load the items of this sale.', page)
 
+    def test_no_em_dash_on_the_sale_page(self):
+        for sale_id in (2, 3):
+            _, page = self.get(url('sale.view', sale_id=sale_id))
+            self.assertNotIn('\u2014', page)
+
     def test_edit_blocked(self):
         for method in ('get', 'post'):
             r = getattr(self.client, method)(url('sale.edit', sale_id=3), data={

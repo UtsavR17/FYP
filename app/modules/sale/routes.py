@@ -1432,7 +1432,7 @@ def view(sale_id):
         return redirect(url_for('sale.index'))
 
     # Resolve Customer name
-    customer_name = '—'
+    customer_name = '-'
     try:
         c = (
             supabase.table('Customer')
