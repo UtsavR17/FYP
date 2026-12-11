@@ -343,7 +343,8 @@ def _get_sales_series(months, window_start, window_end, completed_in_window):
     """
     Monthly motorcycle sales and parts sales (MUR) for the line chart.
 
-    Motorcycle sales: SUM(Sale.TotalAmount) by month of SaleDate.
+    Motorcycle sales: SUM(Sale.TotalAmount) of SaleType 'Motorcycle' by month of SaleDate.
+    Spare-part sales (SaleType 'Spare Part') are added to the parts series instead.
     Parts sales: there is no parts-sales table, so this is the value of
     spare parts used in Completed appointments:
     SUM(Appointment_Stock.Quantity * Stock.S_Price) by month of
@@ -360,7 +361,7 @@ def _get_sales_series(months, window_start, window_end, completed_in_window):
     try:
         sales = _fetch_all(lambda: (
             supabase.table('Sale')
-            .select('SaleID, SaleDate, TotalAmount')
+            .select('SaleID, SaleDate, TotalAmount, SaleType')
             .gte('SaleDate', window_start.isoformat())
             .lt('SaleDate', window_end.isoformat())
             .order('SaleID')
@@ -371,7 +372,11 @@ def _get_sales_series(months, window_start, window_end, completed_in_window):
     for sale in sales:
         sale_date = _parse_date(sale.get('SaleDate'))
         slot = index.get((sale_date.year, sale_date.month)) if sale_date else None
-        if slot is not None:
+        if slot is None:
+            continue
+        if sale.get('SaleType') == 'Spare Part':
+            parts[slot] += _to_float(sale.get('TotalAmount'))
+        else:
             motorcycle[slot] += _to_float(sale.get('TotalAmount'))
 
     usage = []
@@ -719,7 +724,7 @@ def _build_module_groups(counts):
                 tile('customer_bike', 'Customer Bikes', 'fa-motorcycle',
                      'customer_bike.index', 'Manage registered customer motorbikes'),
                 tile('sale', 'Sales', 'fa-handshake', 'sale.index',
-                     'Manage motorbike sales records'),
+                     'Manage motorbike and spare part sales'),
                 dict(tile('online_order', 'Online Orders', 'fa-bag-shopping',
                           'online_order.index',
                           'Process spare part orders and bike reservations placed online'),
