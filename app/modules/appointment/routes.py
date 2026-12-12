@@ -4,7 +4,7 @@ from app.modules.appointment import bp
 from app.auth.decorators import login_required
 from app.supabase_client import supabase
 from app.utils.pagination import paginate
-from app.utils.flash_messages import flash_success, flash_error
+from app.utils.flash_messages import flash_success, flash_error, flash_warning
 from app.utils.validators import required_fields, is_positive_integer
 from datetime import date as date_type
 from app.utils.text import norm
@@ -121,6 +121,36 @@ def _employee_names(employee_ids):
         r['EmployeeID']: f"{r['FirstName']} {r['LastName']}"
         for r in (result.data or [])
     }
+
+
+def _warn_if_on_leave(emp_id, appt_date, employee_options):
+    """
+    Task 50: after an appointment is saved with an employee, flash a warning when that
+    employee has Applied or Approved leave covering the appointment date (one query).
+    Never blocks the save; a failed lookup shows nothing.
+    """
+    if emp_id is None or not appt_date:
+        return
+    try:
+        rows = (
+            supabase.table('Leave_Request')
+            .select('LeaveID')
+            .eq('Employee_EmployeeID', emp_id)
+            .in_('Status', ['Applied', 'Approved'])
+            .lte('StartDate', str(appt_date))
+            .gte('EndDate', str(appt_date))
+            .limit(1)
+            .execute()
+        ).data or []
+    except Exception:
+        return
+    if rows:
+        name = dict(employee_options).get(emp_id, f'Employee {emp_id}')
+        try:
+            day = date_type.fromisoformat(str(appt_date)).strftime('%d %b %Y')
+        except ValueError:
+            day = str(appt_date)
+        flash_warning(f'Note: {name} has applied for leave on {day}.')
 
 
 def _truncate_time(time_str):
@@ -395,6 +425,7 @@ def create():
                     'Status':               status_value,
                 }).execute()
                 flash_success('Appointment was created successfully.')
+                _warn_if_on_leave(emp_id, appt_date, employee_options)
                 return redirect(url_for('appointment.index'))
             except Exception as e:
                 flash_error(f'Could not create appointment: {str(e)}')
@@ -512,6 +543,7 @@ def edit(appt_id):
                     flash_success(
                         f'Appointment {appt_id} was updated successfully.'
                     )
+                _warn_if_on_leave(emp_id, appt_date, employee_options)
 
                 return redirect(url_for('appointment.index'))
             except Exception as e:

@@ -210,6 +210,20 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a href="{{ url_for('employee_leave.index') }}"
+                       class="nav-link {% if request.blueprint == 'employee_leave' %}active{% endif %}"
+                       {% if request.blueprint == 'employee_leave' %}aria-current="page"{% endif %}>
+                        <span>Employee Leaves</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('attendance.index') }}"
+                       class="nav-link {% if request.blueprint == 'attendance' %}active{% endif %}"
+                       {% if request.blueprint == 'attendance' %}aria-current="page"{% endif %}>
+                        <span>Attendance</span>
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a href="{{ url_for('supplier.index') }}"
                        class="nav-link {% if request.blueprint == 'supplier' %}active{% endif %}">
                         <!-- <i class="fa-solid fa-truck nav-icon"></i> -->

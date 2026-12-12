@@ -49,6 +49,14 @@
             help_text   = 'Enter the hourly pay rate in Mauritian Rupees.'
         ) }}
 
+        <div class="mb-3 form-check">
+            <input type="checkbox" class="form-check-input" id="CanTakeAppointments"
+                   name="CanTakeAppointments" value="on"
+                   {% if form_data.get('CanTakeAppointments') in (true, 'on', 'true', '1') %}checked{% endif %}>
+            <label class="form-check-label" for="CanTakeAppointments">Can take appointments</label>
+            <div class="form-text">Tick for mechanics. Employees with this role can take available jobs in the Employee Portal.</div>
+        </div>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-accent">
                 <i class="fa-solid fa-floppy-disk me-2"></i>

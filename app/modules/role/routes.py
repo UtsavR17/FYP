@@ -8,6 +8,11 @@ from app.utils.validators import required_fields, is_positive_number
 from app.utils.text import norm
 
 
+def _can_take_appointments(form_data):
+    """Role form checkbox (Task 50): ticked means the role takes appointments (mechanics)."""
+    return form_data.get('CanTakeAppointments') in ('on', 'true', '1', True)
+
+
 @bp.route('/')
 @login_required
 def index():
@@ -62,7 +67,8 @@ def create():
             try:
                 supabase.table('Role').insert({
                     'Role_Name':  name_value,
-                    'HourlyRate': float(rate_value)
+                    'HourlyRate': float(rate_value),
+                    'CanTakeAppointments': _can_take_appointments(form_data),
                 }).execute()
                 flash_success(f'Role "{name_value}" was added successfully.')
                 return redirect(url_for('role.index'))
@@ -123,7 +129,8 @@ def edit(role_id):
             try:
                 supabase.table('Role').update({
                     'Role_Name':  name_value,
-                    'HourlyRate': float(rate_value)
+                    'HourlyRate': float(rate_value),
+                    'CanTakeAppointments': _can_take_appointments(form_data),
                 }).eq('Role_ID', role_id).execute()
                 flash_success(f'Role "{name_value}" was updated successfully.')
                 return redirect(url_for('role.index'))
