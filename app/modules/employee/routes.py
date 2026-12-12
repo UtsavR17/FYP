@@ -469,8 +469,9 @@ def _is_supervisor(employee_id, error_msg):
 # EMPLOYEE PORTAL LOGIN (Task 50)
 # The admin creates the employee's Supabase Auth user and links it through
 # Employee.AuthUserID. The service-role client is used only for the three auth
-# admin calls below (create, reset password, delete), imported lazily, and a
-# reset or delete happens only after the shared-login check.
+# admin calls below (create, reset password, delete) and the read-only
+# shared-login lookups, imported lazily, and a reset or delete happens only
+# after the shared-login check.
 # =============================================================================
 
 def _get_service_client():
@@ -517,11 +518,17 @@ def _login_is_shared(auth_user_id, employee_id):
     """
     True when this login is not portal-only: the same AuthUserID is also used by a
     Customer, a Supplier, any Supplier_Application, another Employee or Staff_User.
-    Uses the logged-in staff session (staff can read all of these tables). Any lookup
-    failure counts as shared, so a reset or deletion is never risked on another account.
+
+    The lookups use the service-role client, like the customer login_is_protected
+    helper (Task 52): Staff_User has no read policy for staff sessions, so the staff
+    session cannot see it. No client or any lookup failure counts as shared, so a reset
+    or deletion is never risked on another account.
     """
     if not auth_user_id:
         return False
+    admin_client, config_error = _get_service_client()
+    if config_error or admin_client is None:
+        return True
     checks = (
         ('Customer', 'CustomerID'),
         ('Supplier', 'SupplierID'),
@@ -531,7 +538,7 @@ def _login_is_shared(auth_user_id, employee_id):
     try:
         for table, column in checks:
             rows = (
-                supabase.table(table)
+                admin_client.table(table)
                 .select(column)
                 .eq('AuthUserID', auth_user_id)
                 .limit(1)
@@ -540,7 +547,7 @@ def _login_is_shared(auth_user_id, employee_id):
             if rows:
                 return True
         others = (
-            supabase.table('Employee')
+            admin_client.table('Employee')
             .select('EmployeeID')
             .eq('AuthUserID', auth_user_id)
             .neq('EmployeeID', employee_id)
