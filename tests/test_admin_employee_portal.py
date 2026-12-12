@@ -350,7 +350,10 @@ class PortalLoginTests(AdminBase):
         source = open(os.path.join(REPO, 'app', 'modules', 'employee', 'routes.py'), encoding='utf-8').read()
         self.assertEqual(source.count('from app.supabase_admin_client import supabase_admin'), 1)
         self.assertEqual(len(re.findall(r'admin_client\.auth\.admin\.\w+', source)), 4)  # create, delete x2, update
-        self.assertNotIn('admin_client.table', source)
+        # the service client only reads (the shared-login lookups, Task 52), never writes a table
+        table_ops = re.findall(r'admin_client\.table\([^)]*\)\s*\.(\w+)', source)
+        self.assertTrue(table_ops)
+        self.assertEqual(set(table_ops), {'select'})
         for module in ('attendance', 'employee_leave'):
             for name in os.listdir(os.path.join(REPO, 'app', 'modules', module)):
                 if name.endswith('.py'):
@@ -363,6 +366,53 @@ class PortalLoginTests(AdminBase):
         self.assertNotIn('print(', source)
         self.assertNotIn('logging', source)
         self.assertNotIn('logger', source)
+
+
+class StaffUserLookupTests(AdminBase):
+    """
+    Task 52 (live finding): Staff_User has no read policy for staff sessions, so the staff
+    session gets "permission denied". The shared-login lookups must use the service client.
+    """
+    def setUp(self):
+        super().setUp()
+        import harness
+        from fake_supabase import FakeSupabase
+        self.service = FakeSupabase({})
+        self.service.tables = self.db.tables          # same rows, separate client and log
+        self.service.auth = self.db.auth              # auth admin calls recorded in one place
+        harness.FAKE_ADMIN_MODULE.supabase_admin = self.service
+        self.db.raise_on[('Staff_User', 'select')] = Exception('permission denied for table Staff_User')
+
+    def test_portal_only_reset_works_when_staff_session_cannot_read_staff_user(self):
+        r, flashes = self.flashes_after('/employees/1/reset-password')
+        self.assertTrue(any('Portal password reset for "Mia Mechanic".' in f for f in flashes), flashes)
+        self.assertEqual(self.admin().calls, [('update_user_by_id', 'auth-mia')])
+        self.assertIn(('Staff_User', 'select', 'AuthUserID'), self.service.log)
+        self.assertNotIn('Staff_User', [e[0] for e in self.db.log])
+
+    def test_staff_login_refused_through_the_service_client(self):
+        self.db.tables['Staff_User'].append({'AuthUserID': 'auth-mia'})
+        r, flashes = self.flashes_after('/employees/1/reset-password')
+        self.assertIn(SHARED_MSG, flashes)
+        self.assertEqual(self.admin().calls, [])
+        r, body = self.get('/employees/edit/1')
+        self.assertNotIn('action="/employees/1/reset-password"', body)
+
+    def test_portal_only_login_deleted_and_staff_login_kept(self):
+        r, flashes = self.flashes_after('/employees/delete/1')
+        self.assertEqual(self.admin().calls, [('delete_user', 'auth-mia')])
+        self.setUp()
+        self.db.tables['Staff_User'].append({'AuthUserID': 'auth-mia'})
+        r, flashes = self.flashes_after('/employees/delete/1')
+        self.assertIn('Employee deleted. The linked login was kept.', flashes)
+        self.assertEqual(self.admin().calls, [])
+
+    def test_no_service_client_counts_as_shared(self):
+        import harness
+        harness.FAKE_ADMIN_MODULE.supabase_admin = None
+        r, flashes = self.flashes_after('/employees/1/reset-password')
+        self.assertIn(SHARED_MSG, flashes)
+        self.assertEqual(self.admin().calls, [])
 
 
 class DeleteTests(AdminBase):
