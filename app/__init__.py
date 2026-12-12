@@ -104,6 +104,11 @@ def create_app():
     from app.modules.supplier_portal import bp as supplier_portal_bp
     app.register_blueprint(supplier_portal_bp, url_prefix='/supplier-portal')
 
+    # Employee Portal (Task 50): separate login and session keys from the Admin Panel
+    # and the Supplier Portal
+    from app.modules.employee_portal import bp as employee_portal_bp
+    app.register_blueprint(employee_portal_bp, url_prefix='/employee-portal')
+
 
     # ------------------------------------------------------------------
     # ROOT REDIRECT

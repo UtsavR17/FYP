@@ -1,0 +1,120 @@
+{# employee_portal/base.html: Employee Portal layout (Task 50). Top bar instead of the admin sidebar. #}
+{% extends 'layout/base.html' %}
+
+{% block body %}
+{% set ep = request.endpoint or '' %}
+<div class="sp-wrapper ep-wrapper">
+
+    <nav class="navbar navbar-expand-lg sp-topbar" aria-label="Employee portal navigation">
+        <div class="container-fluid sp-topbar-inner">
+            <a class="sp-brand" href="{{ url_for('employee_portal.dashboard') }}">
+                <span class="sp-brand-name">Employee Portal</span>
+                <span class="sp-brand-sub">Motorbike Sales &amp; Servicing</span>
+            </a>
+
+            <button class="navbar-toggler sp-toggler" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#epNav"
+                    aria-controls="epNav" aria-expanded="false" aria-label="Toggle navigation">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+
+            <div class="collapse navbar-collapse" id="epNav">
+                <ul class="navbar-nav me-auto sp-nav">
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.dashboard' %}active{% endif %}"
+                           href="{{ url_for('employee_portal.dashboard') }}">Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.attendance' %}active{% endif %}"
+                           href="{{ url_for('employee_portal.attendance') }}">Attendance</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.pay' %}active{% endif %}"
+                           href="{{ url_for('employee_portal.pay') }}">Pay</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep in ('employee_portal.leave', 'employee_portal.apply_leave') %}active{% endif %}"
+                           href="{{ url_for('employee_portal.leave') }}">Leave</a>
+                    </li>
+                    {% if ep_is_mechanic %}
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.jobs' %}active{% endif %}"
+                           href="{{ url_for('employee_portal.jobs') }}">Jobs</a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.password' %}active{% endif %}"
+                           href="{{ url_for('employee_portal.password') }}">Password</a>
+                    </li>
+                </ul>
+
+                <div class="sp-user">
+                    <span class="sp-company" title="{{ session.get('employee_email', '') }}">
+                        <i class="fa-solid fa-user me-2"></i>{{ session.get('employee_name', '') }}
+                    </span>
+                    <form method="POST" action="{{ url_for('employee_portal.logout') }}" class="d-inline">
+                        <button type="submit" class="btn btn-sm sp-logout-btn">
+                            <i class="fa-solid fa-right-from-bracket me-1"></i>Logout
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Flash Messages (same markup as the Admin Panel so admin.js auto-dismiss applies) -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-container sp-flash">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show mb-2" role="alert">
+                        {% if category == 'success' %}
+                            <i class="fa-solid fa-circle-check me-2"></i>
+                        {% elif category == 'danger' %}
+                            <i class="fa-solid fa-circle-xmark me-2"></i>
+                        {% elif category == 'warning' %}
+                            <i class="fa-solid fa-triangle-exclamation me-2"></i>
+                        {% else %}
+                            <i class="fa-solid fa-circle-info me-2"></i>
+                        {% endif %}
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <main class="content-area sp-content">
+        {% block content %}{% endblock %}
+    </main>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Employee Portal (Task 50): forms marked data-ep-once ask for confirmation when
+   data-ep-confirm is set, then disable their buttons so a double click sends one request. */
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form[data-ep-once]').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (form.dataset.epSent === '1') {
+                event.preventDefault();
+                return;
+            }
+            var question = form.getAttribute('data-ep-confirm');
+            if (question && !window.confirm(question)) {
+                event.preventDefault();
+                return;
+            }
+            form.dataset.epSent = '1';
+            form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+                button.disabled = true;
+            });
+        });
+    });
+});
+</script>
+{% block page_scripts %}{% endblock %}
+{% endblock %}

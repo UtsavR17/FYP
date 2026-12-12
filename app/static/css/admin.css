@@ -3101,3 +3101,190 @@ label.form-label {
 .payment-context-grid .payment-context-wide {
     grid-column: 1 / -1;
 }
+
+
+/* ===========================================================================
+   EMPLOYEE PORTAL (Task 50)
+   New rules only. The portal reuses the Supplier Portal top bar and card
+   classes (.sp-*); existing rules above are not modified.
+   =========================================================================== */
+.ep-muted {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.ep-nowrap {
+    white-space: nowrap;
+}
+
+.ep-rate {
+    display: inline-block;
+    margin-left: 8px;
+    font-weight: 600;
+    color: var(--accent-hover);
+}
+
+.ep-form-hint {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin: -4px 0 12px;
+}
+
+.ep-counter {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-align: right;
+    margin-top: 4px;
+}
+
+.ep-subheading {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 20px 0 8px;
+}
+
+.ep-notice {
+    font-size: 0.85rem;
+}
+
+/* Clock card */
+.ep-clock-card {
+    border-left: 4px solid var(--border-color);
+}
+
+.ep-clock-card.ep-clock-open {
+    border-left-color: #16a34a;
+}
+
+.ep-clock-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ep-clock-state {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-top: 4px;
+}
+
+.ep-clock-dot {
+    font-size: 0.6rem;
+    color: #16a34a;
+    vertical-align: middle;
+}
+
+/* Dashboard stat text (longer than a number) */
+.ep-stat-money {
+    font-size: 1.4rem;
+}
+
+.ep-stat-text {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+/* Tables */
+.ep-table tbody tr.ep-row-open td {
+    background-color: rgba(22, 163, 74, 0.07);
+}
+
+.ep-table tbody tr.ep-row-current td {
+    background-color: var(--accent-soft);
+}
+
+.ep-table tfoot .ep-total-row th {
+    border-top: 2px solid var(--border-color);
+    font-weight: 700;
+}
+
+.ep-open-badge,
+.ep-current-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.ep-open-badge {
+    background-color: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+}
+
+.ep-current-badge {
+    margin-left: 6px;
+    background-color: var(--accent-soft);
+    color: var(--accent-hover);
+}
+
+.ep-capped-note {
+    font-size: 0.72rem;
+    color: #b45309;
+    white-space: normal;
+}
+
+/* Leave status badges */
+.ep-leave-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.ep-leave-applied {
+    background-color: rgba(251, 191, 36, 0.15);
+    color: #b45309;
+}
+
+.ep-leave-approved {
+    background-color: rgba(34, 197, 94, 0.12);
+    color: #15803d;
+}
+
+.ep-leave-rejected {
+    background-color: rgba(239, 68, 68, 0.1);
+    color: #b91c1c;
+}
+
+.ep-leave-cancelled {
+    background-color: rgba(107, 114, 128, 0.12);
+    color: #4b5563;
+}
+
+/* Empty states */
+.ep-empty {
+    text-align: center;
+    padding: 28px 12px;
+    color: var(--text-muted);
+}
+
+.ep-empty i {
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+    display: block;
+}
+
+@media (max-width: 575.98px) {
+    .ep-rate {
+        display: block;
+        margin-left: 0;
+    }
+
+    .ep-clock-row form,
+    .ep-clock-row form .btn {
+        width: 100%;
+    }
+
+    .ep-stat-money {
+        font-size: 1.1rem;
+    }
+}

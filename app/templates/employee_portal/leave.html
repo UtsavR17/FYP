@@ -1,0 +1,137 @@
+{% extends 'employee_portal/base.html' %}
+
+{% block title %}Leave{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">Leave</h2>
+        <p class="page-header-subtitle">Apply for leave and follow your requests</p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-5">
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">Apply for Leave</h3>
+
+            {% if errors %}
+            <div class="alert alert-danger" role="alert">
+                <i class="fa-solid fa-circle-xmark me-2"></i>Please correct the highlighted fields.
+            </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('employee_portal.apply_leave') }}" novalidate data-ep-once id="leaveForm">
+                <div class="mb-3">
+                    <label for="leave_type" class="form-label">Leave Type <span class="required-star" aria-hidden="true">*</span></label>
+                    <select class="form-select {% if errors.leave_type %}is-invalid{% endif %}" id="leave_type" name="leave_type">
+                        <option value="">- Select a type -</option>
+                        {% for value in leave_types %}
+                        <option value="{{ value }}" {% if form_data.get('leave_type') == value %}selected{% endif %}>{{ value }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if errors.leave_type %}<div class="invalid-feedback">{{ errors.leave_type }}</div>{% endif %}
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-12 col-sm-6 mb-3">
+                        <label for="start_date" class="form-label">Start Date <span class="required-star" aria-hidden="true">*</span></label>
+                        <input type="date" class="form-control {% if errors.start_date %}is-invalid{% endif %}"
+                               id="start_date" name="start_date" value="{{ form_data.get('start_date', '') }}"
+                               min="{{ min_start_sick if form_data.get('leave_type') == 'Sick' else min_start }}"
+                               data-min-normal="{{ min_start }}" data-min-sick="{{ min_start_sick }}">
+                        {% if errors.start_date %}<div class="invalid-feedback">{{ errors.start_date }}</div>{% endif %}
+                    </div>
+                    <div class="col-12 col-sm-6 mb-3">
+                        <label for="end_date" class="form-label">End Date <span class="required-star" aria-hidden="true">*</span></label>
+                        <input type="date" class="form-control {% if errors.end_date %}is-invalid{% endif %}"
+                               id="end_date" name="end_date" value="{{ form_data.get('end_date', '') }}"
+                               min="{{ min_start_sick if form_data.get('leave_type') == 'Sick' else min_start }}">
+                        {% if errors.end_date %}<div class="invalid-feedback">{{ errors.end_date }}</div>{% endif %}
+                    </div>
+                </div>
+                <p class="ep-form-hint">Up to 60 days per request. Sick leave may start up to 3 days ago.</p>
+
+                <div class="mb-3">
+                    <label for="reason" class="form-label">Reason <span class="ep-muted">(optional)</span></label>
+                    <textarea class="form-control {% if errors.reason %}is-invalid{% endif %}" id="reason" name="reason"
+                              rows="3" maxlength="{{ max_reason }}">{{ form_data.get('reason', '') }}</textarea>
+                    <div class="ep-counter"><span id="reasonCount">{{ form_data.get('reason', '') | length }}</span> / {{ max_reason }} characters</div>
+                    {% if errors.reason %}<div class="invalid-feedback d-block">{{ errors.reason }}</div>{% endif %}
+                </div>
+
+                <button type="submit" class="btn btn-accent w-100">
+                    <i class="fa-solid fa-paper-plane me-2"></i>Apply for Leave
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">My Leave Requests</h3>
+
+            {% if leaves %}
+            <div class="table-responsive">
+                <table class="table admin-table ep-table">
+                    <thead>
+                        <tr>
+                            <th>Type</th><th>From</th><th>To</th><th class="text-end">Days</th>
+                            <th>Status</th><th>Applied</th><th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in leaves %}
+                        <tr>
+                            <td>{{ row._type }}</td>
+                            <td class="ep-nowrap">{{ row._start }}</td>
+                            <td class="ep-nowrap">{{ row._end }}</td>
+                            <td class="text-end">{{ row.days if row.days is not none else '' }}</td>
+                            <td><span class="ep-leave-badge ep-leave-{{ row._status_class }}">{{ row.status }}</span></td>
+                            <td class="ep-nowrap">{{ row._applied }}</td>
+                            <td class="text-end">
+                                {% if row._can_cancel %}
+                                <form method="POST" action="{{ url_for('employee_portal.cancel_leave', leave_id=row.leave_id) }}"
+                                      data-ep-once data-ep-confirm="Cancel this {{ row._type | lower }} leave from {{ row._start }} to {{ row._end }}?">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="ep-empty">
+                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                <p class="mb-0">You have not applied for leave yet.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+/* Leave form: live reason counter, and the earliest start date follows the leave type */
+document.addEventListener('DOMContentLoaded', function () {
+    var reason = document.getElementById('reason');
+    var count = document.getElementById('reasonCount');
+    if (reason && count) {
+        reason.addEventListener('input', function () { count.textContent = reason.value.length; });
+    }
+    var type = document.getElementById('leave_type');
+    var start = document.getElementById('start_date');
+    var end = document.getElementById('end_date');
+    if (type && start && end) {
+        type.addEventListener('change', function () {
+            var min = type.value === 'Sick' ? start.dataset.minSick : start.dataset.minNormal;
+            start.min = min;
+            end.min = min;
+        });
+    }
+});
+</script>
+{% endblock %}

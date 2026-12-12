@@ -1,0 +1,65 @@
+{% extends 'employee_portal/base.html' %}
+
+{% block title %}Employee Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">Hello, {{ profile.first_name or session.get('employee_name', '') }}</h2>
+        <p class="page-header-subtitle">
+            {{ profile.role_name or 'No role set' }}
+            <span class="ep-rate">{{ ep_money(profile.hourly_rate) }} per hour</span>
+        </p>
+    </div>
+</div>
+
+{% set next_page = 'dashboard' %}
+{% include 'employee_portal/_clock_card.html' %}
+
+<div class="row g-3 mb-1">
+    <div class="col-6 col-lg">
+        <a class="sp-stat admin-card" href="{{ url_for('employee_portal.pay') }}">
+            <span class="sp-stat-label">Hours This Month</span>
+            <span class="sp-stat-value">{{ ep_hours(month_hours) }}</span>
+            <span class="sp-stat-hint">{{ month_label }}, closed shifts</span>
+        </a>
+    </div>
+    <div class="col-6 col-lg">
+        <a class="sp-stat admin-card" href="{{ url_for('employee_portal.pay') }}">
+            <span class="sp-stat-label">Estimated Pay</span>
+            <span class="sp-stat-value ep-stat-money">{{ ep_money(month_pay) }}</span>
+            <span class="sp-stat-hint">Gross estimate, not a payslip</span>
+        </a>
+    </div>
+    <div class="col-12 col-lg">
+        <a class="sp-stat admin-card" href="{{ url_for('employee_portal.leave') }}">
+            <span class="sp-stat-label">Next Leave</span>
+            {% if next_leave %}
+                <span class="ep-stat-text">{{ next_leave._type }}: {{ next_leave._start }} to {{ next_leave._end }}</span>
+                <span class="sp-stat-hint">
+                    <span class="ep-leave-badge ep-leave-{{ next_leave._status_class }}">{{ next_leave.status }}</span>
+                </span>
+            {% else %}
+                <span class="ep-stat-text">No upcoming leave</span>
+                <span class="sp-stat-hint">Apply on the Leave page</span>
+            {% endif %}
+        </a>
+    </div>
+    {% if ep_is_mechanic %}
+    <div class="col-6 col-lg">
+        <a class="sp-stat admin-card" href="{{ url_for('employee_portal.jobs') }}">
+            <span class="sp-stat-label">Jobs Today</span>
+            <span class="sp-stat-value">{{ jobs_today if jobs_today is not none else '-' }}</span>
+            <span class="sp-stat-hint">Assigned to you</span>
+        </a>
+    </div>
+    <div class="col-6 col-lg">
+        <a class="sp-stat admin-card {% if jobs_available %}sp-stat-attention{% endif %}" href="{{ url_for('employee_portal.jobs') }}">
+            <span class="sp-stat-label">Available Jobs</span>
+            <span class="sp-stat-value">{{ jobs_available if jobs_available is not none else '-' }}</span>
+            <span class="sp-stat-hint">Open for you to take</span>
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

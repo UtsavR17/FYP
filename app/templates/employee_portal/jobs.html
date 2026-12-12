@@ -1,0 +1,53 @@
+{% extends 'employee_portal/base.html' %}
+
+{% block title %}Jobs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">Jobs</h2>
+        <p class="page-header-subtitle">Appointments assigned to you and jobs you can take</p>
+    </div>
+</div>
+
+<div class="admin-card">
+    <div class="mb-3">
+        <h3 class="sp-card-title">My Jobs</h3>
+        <p class="sp-card-subtitle">Upcoming first, then the last 30 days. A confirmed job can be released up to 2 hours before it starts.</p>
+    </div>
+    {% if upcoming or past %}
+        {% if upcoming %}
+            {% set rows = upcoming %}{% set mode = 'mine' %}
+            {% include 'employee_portal/_job_table.html' %}
+        {% else %}
+            <p class="ep-muted">No upcoming jobs.</p>
+        {% endif %}
+        {% if past %}
+            <h4 class="ep-subheading">Last 30 Days</h4>
+            {% set rows = past %}{% set mode = 'mine' %}
+            {% include 'employee_portal/_job_table.html' %}
+        {% endif %}
+    {% else %}
+    <div class="ep-empty">
+        <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
+        <p class="mb-0">No jobs are assigned to you.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="admin-card">
+    <div class="mb-3">
+        <h3 class="sp-card-title">Available Jobs</h3>
+        <p class="sp-card-subtitle">Pending appointments nobody has taken yet. Taking a job confirms it.</p>
+    </div>
+    {% if available %}
+        {% set rows = available %}{% set mode = 'available' %}
+        {% include 'employee_portal/_job_table.html' %}
+    {% else %}
+    <div class="ep-empty">
+        <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+        <p class="mb-0">There are no jobs available right now.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{# employee_portal/_clock_card.html: clock in / clock out card (Task 50). Needs open_shift and next_page. #}
+<div class="admin-card ep-clock-card {% if open_shift %}ep-clock-open{% endif %}">
+    <div class="ep-clock-row">
+        <div>
+            <span class="sp-stat-label">Attendance</span>
+            {% if open_shift %}
+                <p class="ep-clock-state mb-0">
+                    <i class="fa-solid fa-circle ep-clock-dot me-2" aria-hidden="true"></i>Clocked in since {{ open_shift._in }}
+                    <span class="ep-muted">({{ open_shift._date }})</span>
+                </p>
+            {% else %}
+                <p class="ep-clock-state mb-0">Not clocked in</p>
+            {% endif %}
+        </div>
+        {% if open_shift %}
+        <form method="POST" action="{{ url_for('employee_portal.clock_out') }}" data-ep-once>
+            <input type="hidden" name="next" value="{{ next_page }}">
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="fa-solid fa-right-from-bracket me-1"></i>Clock out
+            </button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('employee_portal.clock_in') }}" data-ep-once>
+            <input type="hidden" name="next" value="{{ next_page }}">
+            <button type="submit" class="btn btn-accent">
+                <i class="fa-solid fa-right-to-bracket me-1"></i>Clock in
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
