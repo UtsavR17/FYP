@@ -137,7 +137,7 @@ class PortalBackend:
             rows.append({'leave_id': new_id, 'leave_type': params['p_type'], 'start_date': params['p_start'],
                          'end_date': params['p_end'], 'days': (end - start).days + 1,
                          'reason': params['p_reason'], 'status': 'Applied',
-                         'applied_date': datetime.now(MU).date().isoformat()})
+                         'applied_date': datetime.now(MU).isoformat()})   # timestamptz, as in the view
             return new_id
 
         def cancel_my_leave(db, params):

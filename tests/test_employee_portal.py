@@ -550,6 +550,15 @@ class LeaveTests(PortalBase):
             self.assertNotIn(f'action="{P}/leave/{leave_id}/cancel"', body)
         self.assertIn('data-ep-confirm="Cancel this annual leave from', body)
 
+    def test_applied_date_shown_in_mauritius_time(self):
+        """applied_date is a UTC timestamptz: 21:30 UTC on 10 Dec is 11 Dec in Mauritius."""
+        rows = self.backend.data[self.uid].tables['my_leave_requests']
+        rows[0]['applied_date'] = '2026-12-10T21:30:00+00:00'
+        r, body = self.get(f'{P}/leave')
+        row = body[body.index(f'action="{P}/leave/1/cancel"') - 2000:body.index(f'action="{P}/leave/1/cancel"')]
+        self.assertIn('11 Dec 2026', row)
+        self.assertNotIn('10 Dec 2026', row)
+
     def test_apply_success(self):
         start, end = today() + timedelta(days=60), today() + timedelta(days=61)
         r = self.client.post(f'{P}/leave/apply', data={'leave_type': 'Annual', 'start_date': iso(start),
