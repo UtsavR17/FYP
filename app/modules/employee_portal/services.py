@@ -300,7 +300,8 @@ def shape_leave(row, today):
         _type=row.get('leave_type') or '',
         _start=format_date(row.get('start_date')),
         _end=format_date(row.get('end_date')),
-        _applied=format_date(row.get('applied_date')),
+        # applied_date is a timestamptz (UTC): show its Mauritius date
+        _applied=format_date(to_mauritius(row.get('applied_date')) or row.get('applied_date')),
         _status_class=(row.get('status') or '').lower(),
         _can_cancel=can_cancel_leave(row, today),
     )
