@@ -1,3 +1,4 @@
 Flask==3.1.0
 python-dotenv==1.0.1
 supabase==2.10.0
+gunicorn==27.0.1

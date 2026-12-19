@@ -1,5 +1,6 @@
 from flask import Flask, jsonify, redirect, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 from config import Config
 from app.supabase_client import supabase
 from app.utils.flash_messages import flash_error
@@ -9,6 +10,13 @@ from app.utils.product_images import REQUEST_TOO_LARGE_MSG
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+
+    # In production the app sits behind one proxy (Render's load balancer) that terminates
+    # HTTPS and forwards plain HTTP. ProxyFix reads that proxy's X-Forwarded-* headers so the
+    # scheme, host and client address are right (for example request.url_root). It stays off
+    # locally: with nothing in front of the dev server, those headers must not be trusted.
+    if app.config.get('TRUST_PROXY'):
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     # Record identifiers (Fix Phase 7, DEC-15): plain numbers everywhere.
     # {{ id | display_id }} -> 5, {{ typed_id('sale', 5) }} -> Sale 5;
@@ -124,6 +132,16 @@ def create_app():
     @app.route('/')
     def index():
         return redirect(url_for('dashboard.index'))
+
+    # ------------------------------------------------------------------
+    # HEALTH CHECK (Render)
+    # Public: no login, no database call, and in no menu. Render calls it
+    # to see that the service is up. Open it a few minutes before a demo
+    # to wake a sleeping free service.
+    # ------------------------------------------------------------------
+    @app.route('/healthz')
+    def healthz():
+        return 'ok', 200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}
 
     # ------------------------------------------------------------------
     # REQUEST TOO LARGE (Task 49)

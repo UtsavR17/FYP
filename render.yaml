@@ -1,0 +1,35 @@
+# Render Blueprint: one free web service for the Flask app (Admin Panel, Supplier Portal and
+# Employee Portal). Supabase stays the database, auth and storage.
+# No values are stored here: sync: false makes Render ask for each value in the Dashboard when
+# the Blueprint is first applied. See "Deploying to Render" in README.md.
+services:
+  - type: web
+    name: bike-world-admin
+    runtime: python
+    plan: free
+    # Choose the region nearest the Supabase project before the first deploy: it cannot be
+    # changed later. Without this key Render uses oregon.
+    # region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    # Sync workers only (no --threads): every request sets the signed-in user's Supabase session
+    # on the worker's shared client, so one worker must handle one request at a time.
+    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    healthCheckPath: /healthz
+    envVars:
+      # Set to production: requires FLASK_SECRET_KEY, makes the session cookie Secure, debug off.
+      - key: APP_ENV
+        sync: false
+      # Long random string that signs the session cookie (required in production).
+      - key: FLASK_SECRET_KEY
+        sync: false
+      # Supabase project URL.
+      - key: SUPABASE_URL
+        sync: false
+      # Supabase anon (public) key.
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      # Supabase service-role key: portal login management only, never sent to the browser.
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      # FLASK_DEBUG is for local use only (ignored in production), so it is not listed.
+      # PORT is set by Render (default 10000) and read by gunicorn.
