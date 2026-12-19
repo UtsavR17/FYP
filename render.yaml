@@ -9,7 +9,7 @@ services:
     plan: free
     # Choose the region nearest the Supabase project before the first deploy: it cannot be
     # changed later. Without this key Render uses oregon.
-    # region: frankfurt
+    region: frankfurt
     buildCommand: pip install -r requirements.txt
     # Sync workers only (no --threads): every request sets the signed-in user's Supabase session
     # on the worker's shared client, so one worker must handle one request at a time.
