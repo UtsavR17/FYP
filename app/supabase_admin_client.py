@@ -13,6 +13,8 @@ from supabase import create_client, Client
 from supabase.lib.client_options import ClientOptions
 from dotenv import load_dotenv
 
+from app.utils.read_retry import install_read_retry
+
 load_dotenv()
 
 SUPABASE_URL: str = os.environ.get('SUPABASE_URL', '')
@@ -24,9 +26,10 @@ if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
     )
 
 # No user session is ever set on this client, and token refresh is off so
-# no background refresh timer is started.
-supabase_admin: Client = create_client(
+# no background refresh timer is started. Reads are retried once after a dropped
+# connection (Task 65); writes never are.
+supabase_admin: Client = install_read_retry(create_client(
     SUPABASE_URL,
     SUPABASE_SERVICE_KEY,
     options=ClientOptions(auto_refresh_token=False, persist_session=False),
-)
+))

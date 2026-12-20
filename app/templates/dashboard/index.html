@@ -13,6 +13,15 @@
 </div>
 {% endmacro %}
 
+{% macro unavailable_state() %}
+<div class="table-empty-state dash-empty dash-unavailable">
+    <div class="table-empty-icon-wrap">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+    </div>
+    <p class="table-empty-text">This list is unavailable right now. Refresh the page to try again.</p>
+</div>
+{% endmacro %}
+
 {% block content %}
 <div class="dash">
 
@@ -184,6 +193,8 @@
                         </tbody>
                     </table>
                 </div>
+                {% elif upcoming is none %}
+                    {{ unavailable_state() }}
                 {% else %}
                     {{ empty_state('fa-calendar-check', 'No upcoming appointments. You are all caught up.') }}
                 {% endif %}
@@ -243,6 +254,8 @@
                         </tbody>
                     </table>
                 </div>
+                {% elif open_pos is none %}
+                    {{ unavailable_state() }}
                 {% else %}
                     {{ empty_state('fa-file-invoice', 'No open purchase orders.') }}
                 {% endif %}
@@ -298,6 +311,8 @@
                         </tbody>
                     </table>
                 </div>
+                {% elif low_stock is none %}
+                    {{ unavailable_state() }}
                 {% else %}
                     {{ empty_state('fa-boxes-stacked', 'No low-stock items. Stock levels look healthy.') }}
                 {% endif %}
@@ -352,6 +367,8 @@
                         </tbody>
                     </table>
                 </div>
+                {% elif recent_payments is none %}
+                    {{ unavailable_state() }}
                 {% else %}
                     {{ empty_state('fa-credit-card', 'No payments recorded yet.') }}
                 {% endif %}
