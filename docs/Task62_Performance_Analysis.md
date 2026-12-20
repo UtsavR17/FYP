@@ -34,7 +34,7 @@ Template rendering (2 to 86 ms) and the browser assets (warm: under 300 ms) are 
 - CPU probes: time to build `httpx.Client()`, the PostgREST client and a Supabase client.
 
 **Not measured:** signed-in pages on Render (would need a login from this session); latency between
-Render (Frankfurt) and Supabase (the Supabase region was not visible from here); database-side query
+Render (Frankfurt) and Supabase (Ireland, eu-west-1, as stated by the user); database-side query
 plans (no SQL allowed); a cold first visit with an empty browser cache for every page (only the login
 page was measured cold).
 
@@ -166,11 +166,16 @@ section 4.3.
 
 ### 3.7 Network latency and location (confirmed, the multiplier for everything)
 
-Each call costs about 240 ms from this laptop. Render runs in Frankfurt; the Supabase project region was
-not visible from here. Render warm `/healthz` takes 274 ms from Mauritius, so a user in Mauritius pays
-about 250 ms per page to Render whatever happens. Whether Render to Supabase is fast depends on the
-Supabase region: same region about 1 to 5 ms per call (dashboard would drop to about 0.5 s of calls),
-a different continent 100 to 250 ms per call (dashboard stays near 10 s).
+Each call costs about 240 ms from this laptop: the Supabase project is in **Ireland (eu-west-1)**, so
+every call goes from Mauritius to Ireland and back. Render runs in Frankfurt, which is the nearest
+Render region to Ireland (Render offers Oregon, Ohio, Virginia, Frankfurt and Singapore). A
+Frankfurt to Dublin round trip is typically about 20 to 30 ms (estimate, not measured from Render), so
+on Render each call should cost about a tenth of what it costs locally: the dashboard's 45 calls would
+take roughly 1 to 1.5 s instead of 12 to 14 s, other pages about 0.1 to 0.3 s of calls. Render warm
+`/healthz` takes 274 ms from Mauritius, so a user in Mauritius still pays about 250 ms per page to reach
+Render. **Consequence: the Render site should already feel much faster than the local app**, and the
+local app will always be slow while it talks to Ireland from Mauritius; the fixes in section 4 cut the
+number of calls, which helps both.
 
 ### 3.8 Template cost (evidence against)
 
@@ -223,7 +228,6 @@ depends on the Supabase region (section 3.7).
 | 3 | Stop re-creating the REST client: validate the session at most every few minutes (cache the result in the Flask session) and set the token with `supabase.postgrest.auth(token)` instead of `set_session` on other requests | about 600 ms CPU + 500 ms auth = **about 1.1 s on every page** | 3 h | Medium: a revoked login keeps working until the next check (a few minutes); audit triggers still see `auth.uid()` from the JWT | Code |
 | 4 | Embedded selects (joins) for the sales list, sale create and purchase order view | Sales list 2 s, PO view 1.5 s, sale create 1 s | 2 to 4 h | Medium (same output must be kept; tests exist) | Code |
 | 5 | Supplier portal: reuse one anon client per worker for building requests and only set the supplier token per request, or keep a per-session client cache | about 0.6 to 1.2 s per portal page | 3 h | Medium: the isolation rule of Task 35 must hold | Code |
-| 6 | Render region next to the Supabase project (needs your decision, see below) | on Render: each call from about 100 to 250 ms down to about 1 to 5 ms | 1 h (new service) | Low | Setting |
 
 Together, ranks 1 to 3 would bring the dashboard from about 13 to 17 s to about 2 to 3 s locally,
 and every other page down by about 1.1 s locally.
@@ -315,9 +319,8 @@ CREATE INDEX IF NOT EXISTS "Sale_Item_sale_idx"             ON public."Sale_Item
 
 ## 5. Decisions for you
 
-1. **Supabase region.** Project Settings, General shows it. If it is not Frankfurt (eu-central-1),
-   Render in Frankfurt pays a long round trip on every call; the Render region cannot be changed on an
-   existing service, so it needs a new service in the same region as Supabase.
+1. **Regions: no change needed.** Supabase is in Ireland (eu-west-1) and Render in Frankfurt, the
+   nearest Render region. Moving Supabase is not worth it.
 2. **Session check cache (4.2 rank 3):** how long a revoked or deleted staff login may keep working
    (suggested: 5 minutes).
 3. **Which fixes to do** in the follow-up task. Suggested order: 4.1 rank 1, 4.2 ranks 1 and 3, then
