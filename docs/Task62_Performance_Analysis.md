@@ -327,3 +327,52 @@ CREATE INDEX IF NOT EXISTS "Sale_Item_sale_idx"             ON public."Sale_Item
    4.2 rank 4.
 4. **The profiling helper:** keep it (off by default) for re-measuring after the fixes, or drop its
    commit.
+
+## Outcome (Task 64)
+
+Branch `feature-admin-performance`. Done: fix 1 (dashboard counts in one RPC, with a fallback),
+fix 2 (login checked at most every `AUTH_RECHECK_SECONDS`, default 300, and no HTTP client rebuild),
+fix 3 (dashboard reads in a pool of at most 6 threads), fix 5 (one `get_user`, no `set_session`) and
+the correctness fix (a failed count shows "-" and "unavailable", never 0). Not done: fix 4 (joins on
+the sales list, PO view and sale create), anything from Task 63, any region change.
+
+### Before and after
+
+Same laptop in Mauritius, same signed-in staff user, same data, local Flask server with the
+profiling helper (not committed). "Before" is `main` at `d518d39`; "after" is this branch, with the
+`dashboard_counts()` SQL **not yet run**, so the dashboard still uses the separate count queries
+(the fallback).
+
+| Page | Supabase calls before | Supabase calls after | Total time before | Total time after |
+|---|---|---|---|---|
+| Dashboard `/dashboard/` | 45 (2 auth + 43 REST) | 43 REST, 0 auth (1 auth every 5 min) | 12.3 to 16.3 s | 7.2 to 8.4 s |
+| Sales list `/sales/` | 11 (2 auth + 9 REST) | 9 REST | 3.68 to 3.77 s | 2.35 to 2.37 s |
+| PO view `/purchase-order/view/47` | 9 (2 auth + 7 REST) | 7 REST | 3.03 to 3.47 s | 1.76 to 2.09 s |
+
+Per page, every page except the dashboard got about 1.3 s faster: two auth round trips (about
+0.5 s) and the rebuilt PostgREST HTTP client (about 0.6 to 0.8 s) are gone. When the 5 minute
+check is due, that one request pays one `get_user` call (about 0.25 s).
+
+The dashboard gain is smaller than the estimate so far, and the reason is clear from the timings:
+the 29 count queries still run one after the other inside one worker, about 7 s on their own, and
+the other nine reads finish in parallel well before them. That worker is the whole page time.
+Once `docs/Task64_SQL_dashboard_counts.sql` is run, those 29 calls become one RPC (about 0.3 s),
+so the dashboard should drop to the slowest remaining read, expected about 1 to 2 s locally. That
+last number is an estimate: it could not be measured here because SQL is only run by the user.
+
+### Behaviour changes made on purpose
+
+- A revoked, banned or deleted staff login keeps working for at most `AUTH_RECHECK_SECONDS`
+  (default 300) after its last check: the interval Task 64 asked for and section 5 suggested. Row level security still
+  applies on every query (each request sends its own token), an expired token is always re-checked
+  at once, and `AUTH_RECHECK_SECONDS=0` restores a check on every page.
+- Logout now revokes the session's own token with `auth.admin.sign_out(token)` instead of
+  `auth.sign_out()`, because the shared client no longer holds a per-request Supabase session.
+- A failed count shows "-" with "unavailable" instead of 0, on the module tiles and on the
+  Bikes available and Low-stock KPI cards. Each failure is logged once with the tile key and the
+  error type only.
+
+### Tests
+
+New suite `tests/test_admin_performance.py` and mutation script `tests/admin_performance_mutate.py`
+(every mutation caught). All earlier suites still pass.
