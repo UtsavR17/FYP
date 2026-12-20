@@ -1,11 +1,17 @@
 """
-One retry for Supabase reads after a dropped connection (Task 65).
+Supabase connections over HTTP/1.1, and one retry for reads after a dropped connection (Task 65).
 
-Every Supabase client the Admin Panel creates (the shared staff client, the service-role client and
-the per-request portal clients) talks HTTP/2 through httpx. When the connection under a request is
-dropped, httpx raises a connection-level error (ReadError, WriteError, RemoteProtocolError or
-ConnectError) within a few milliseconds and with no HTTP status. For a read, sending the request
-again is safe, so this module retries it once, on a new connection.
+supabase-py builds every client with HTTP/2, so all requests of a process share ONE connection.
+With the dashboard's parallel reads (up to 6 threads, Task 64) that shared connection failed
+several times a minute: every read in flight on it got an httpx ReadError, WriteError or
+RemoteProtocolError within milliseconds and with no HTTP status. Measured on 20 Dec 2026 with the
+real app (15 or 16 dashboard loads each): HTTP/2 with the default keep-alive, 27 failed reads;
+HTTP/2 with keepalive_expiry 1 s, 27 failed reads; HTTP/1.1, 0. So the clients here use HTTP/1.1
+(one pooled connection per thread) and a lower keep-alive is not used: it does not help.
+
+Kept as a safety net: when a connection is dropped anyway (network, server restart), httpx raises
+a connection-level error (ReadError, WriteError, RemoteProtocolError or ConnectError) with no HTTP
+status. For a read, sending the request again is safe, so it is retried once, on a new connection.
 
 The retry sits in the HTTP transport, so it covers every read in the app without changing any
 query code:
@@ -16,8 +22,8 @@ query code:
     and timeouts.
 If the retry fails too, the error is raised as before, so pages keep their "unavailable" display.
 
-install_read_retry(client) wraps the REST client now and every time supabase-py rebuilds it
-(it does so after sign-in and sign-out), and the auth client.
+install_read_retry(client) does both for the REST client, now and every time supabase-py rebuilds
+it (it does so after sign-in and sign-out), and for the auth client.
 """
 import logging
 
@@ -62,11 +68,21 @@ class ReadRetryTransport(httpx.BaseTransport):
         self.inner.close()
 
 
+def http1_transport():
+    """An HTTP/1.1 transport with httpx's default pool, TLS checks and timeouts."""
+    return httpx.HTTPTransport(http2=False)
+
+
 def wrap_http_client(http_client):
-    """Put the retry on an httpx.Client (once; calling it again changes nothing)."""
+    """
+    Give an httpx.Client an HTTP/1.1 transport with the read retry (once; calling it again changes
+    nothing). The HTTP/2 transport it replaces has not opened a connection yet and is closed.
+    """
     if http_client is None or isinstance(http_client._transport, ReadRetryTransport):
         return http_client
-    http_client._transport = ReadRetryTransport(http_client._transport)
+    old = http_client._transport
+    http_client._transport = ReadRetryTransport(http1_transport())
+    old.close()
     return http_client
 
 
