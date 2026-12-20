@@ -21,9 +21,10 @@ PRODUCTION = {'APP_ENV': 'production', 'FLASK_SECRET_KEY': LONG_KEY}
 
 # Every environment variable the app reads (see .env.example and README.md).
 RUNTIME_NAMES = {'APP_ENV', 'FLASK_SECRET_KEY', 'FLASK_DEBUG', 'SUPABASE_URL', 'SUPABASE_ANON_KEY',
-                 'SUPABASE_SERVICE_KEY'}
-# The ones Render asks for in render.yaml (FLASK_DEBUG is local only, PORT is set by Render).
-RENDER_NAMES = RUNTIME_NAMES - {'FLASK_DEBUG'}
+                 'SUPABASE_SERVICE_KEY', 'AUTH_RECHECK_SECONDS'}
+# The ones Render asks for in render.yaml (FLASK_DEBUG is local only, AUTH_RECHECK_SECONDS is
+# optional with a default (Task 64), PORT is set by Render).
+RENDER_NAMES = RUNTIME_NAMES - {'FLASK_DEBUG', 'AUTH_RECHECK_SECONDS'}
 START_COMMAND = 'gunicorn run:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120'
 
 

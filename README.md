@@ -43,6 +43,7 @@ never committed.
 | `SUPABASE_ANON_KEY` | Yes | Supabase anon (public) key |
 | `SUPABASE_SERVICE_KEY` | Yes | Service-role key, server only: portal login management and shared-login checks. It is never sent to the browser |
 | `FLASK_DEBUG` | No | Local only. Ignored when `APP_ENV=production` |
+| `AUTH_RECHECK_SECONDS` | No | Seconds between full checks of a staff login with Supabase Auth; between checks the session is trusted. Default 300, `0` checks on every page. Not needed on Render unless you want another value |
 | `PORT` | Set by Render | Default 10000. gunicorn binds to it |
 
 In production the session cookie is HttpOnly, SameSite=Lax and Secure, and the app trusts one

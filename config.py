@@ -12,6 +12,14 @@ APP_ENV = os.environ.get('APP_ENV', '').strip().lower()
 IS_PRODUCTION = APP_ENV == 'production'
 
 _secret_key = os.environ.get('FLASK_SECRET_KEY', '')
+
+
+def _seconds(raw, default):
+    """A whole number of seconds from an environment value; blank or invalid gives the default."""
+    try:
+        return max(0, int(str(raw).strip())) if str(raw).strip() else default
+    except ValueError:
+        return default
 if IS_PRODUCTION and (not _secret_key.strip() or _secret_key == DEV_SECRET_KEY):
     raise RuntimeError(
         'FLASK_SECRET_KEY must be set to a long random value when APP_ENV=production.'
@@ -36,3 +44,6 @@ class Config:
     # Largest request body accepted (Task 49): a 2 MB product image plus the
     # other form fields. Larger requests get a friendly flash (see app/__init__.py).
     MAX_CONTENT_LENGTH = 3 * 1024 * 1024
+    # How often a signed-in staff login is checked with Supabase Auth (Task 64). Between checks the
+    # session is trusted. Optional, default 300 seconds; 0 checks on every request.
+    AUTH_RECHECK_SECONDS = _seconds(os.environ.get('AUTH_RECHECK_SECONDS', ''), 300)
