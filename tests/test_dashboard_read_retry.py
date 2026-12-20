@@ -1,17 +1,22 @@
 """
-Dashboard reads after a dropped connection, with the Flask test client and the in-memory fake
-(no database, no network).
+Supabase reads after a dropped connection (Task 65), with the Flask test client, the in-memory
+fake and real supabase-py clients whose network transport is replaced by a stub (no network).
 
-  Retry        every dashboard read goes through _reads; execute() is retried once after
-               httpx.ReadError, WriteError, RemoteProtocolError or ConnectError, never after other
-               errors or timeouts; the dashboard_counts RPC is retried too, so one dropped
-               connection no longer sends the counts to the slow fallback
-  Unavailable  a list whose read failed (upcoming appointments, open purchase orders, low stock,
-               recent payments) says it is unavailable instead of looking empty; the Today's
-               appointments and Payments received cards show a dash instead of 0 / MUR 0
+  HTTP/1.1     every Supabase client the app creates uses HTTP/1.1 instead of one shared
+               HTTP/2 connection (the cause of the dropped connections, measured in Task 65)
+  Retry        one central retry (app/utils/read_retry.py) in the HTTP transport of every
+               Supabase client the app creates: a read (GET, HEAD, or a POST to a read-only
+               function such as dashboard_counts) that fails with httpx.ReadError, WriteError,
+               RemoteProtocolError or ConnectError is sent once more; writes, other errors and
+               timeouts are never retried; the retry survives the REST client rebuilds after
+               sign-in and sign-out
+  Unavailable  a list whose read still failed (upcoming appointments, open purchase orders, low
+               stock, recent payments) says it is unavailable instead of looking empty; the
+               Today's appointments and Payments received cards show a dash instead of 0 / MUR 0
 
 Run from the repo root:  venv/Scripts/python -W ignore tests/test_dashboard_read_retry.py
 """
+import json
 import os
 import re
 import unittest
@@ -23,10 +28,12 @@ from harness import REPO, url  # noqa: F401  (harness sets sys.path and REPO)
 from test_admin_performance import PerfBase, seed, sql_counts  # noqa: E402
 
 import app.dashboard.routes as dash  # noqa: E402
+from app.utils import read_retry as rr  # noqa: E402
 
 EM, EN = chr(0x2014), chr(0x2013)
 UNAVAILABLE_LIST = 'This list is unavailable right now. Refresh the page to try again.'
 RETRYABLE = (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.ConnectError)
+BASE = 'https://example.supabase.co'
 
 UPCOMING_COLUMNS = 'AppointmentID, Appointment_Date, Appointment_time'
 SUMMARY_COLUMNS = 'AppointmentID, Appointment_Date, Status'
@@ -77,103 +84,252 @@ class RetryBase(PerfBase):
 
 
 # =============================================================================================
-# Retry
+# Retry: one central transport for every client
 # =============================================================================================
 
-class ReadRetry(RetryBase):
-    def test_dropped_connection_is_retried_and_the_list_shows(self):
-        self.fail('Appointment', UPCOMING_COLUMNS, httpx.ReadError('connection dropped'))
-        with self.assertLogs('app.dashboard.routes', 'WARNING') as logs:
-            r, body = self.get(url('dashboard.index'))
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.selects('Appointment', UPCOMING_COLUMNS), 2)
-        self.assertIn(url('appointment.view', appt_id=4), body)
-        self.assertNotIn(UNAVAILABLE_LIST, body)
-        self.assertEqual(len([m for m in logs.output if 'retried after a dropped connection (ReadError)' in m]), 1)
+class Stub(httpx.BaseTransport):
+    """Fails the first `fails` requests with `error`, then answers 200 with `payload`."""
 
-    def test_every_retryable_error_is_retried_once(self):
+    def __init__(self, error=None, fails=1, payload=None):
+        self.error, self.fails, self.payload = error, fails, payload if payload is not None else []
+        self.requests = []
+
+    def handle_request(self, request):
+        self.requests.append((request.method, request.url.path))
+        if self.error is not None and len(self.requests) <= self.fails:
+            raise self.error('dropped', request=request)
+        return httpx.Response(200, json=self.payload, request=request,
+                              headers={'content-range': '0-0/1'})
+
+
+def http(stub):
+    return httpx.Client(base_url=BASE, transport=rr.ReadRetryTransport(stub))
+
+
+class TransportRetry(unittest.TestCase):
+    def test_get_is_retried_once_and_succeeds(self):
+        stub = Stub(httpx.ReadError)
+        with self.assertLogs('app.utils.read_retry', 'WARNING') as logs:
+            r = http(stub).get('/rest/v1/Color', params={'select': '*', 'secret': 'x'},
+                               headers={'Authorization': 'Bearer token-123'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(stub.requests), 2)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('(ReadError): GET /rest/v1/Color', logs.output[0])
+        self.assertNotIn('token-123', logs.output[0])
+        self.assertNotIn('secret', logs.output[0])
+
+    def test_every_connection_error_is_retried(self):
         for error in RETRYABLE:
-            self.db.log.clear()
-            self.fail('Appointment', UPCOMING_COLUMNS, error('dropped'))
-            r, body = self.get(url('dashboard.index'))
-            self.assertEqual(self.selects('Appointment', UPCOMING_COLUMNS), 2, error.__name__)
-            self.assertIn(url('appointment.view', appt_id=4), body, error.__name__)
+            stub = Stub(error)
+            self.assertEqual(http(stub).get('/rest/v1/Color').status_code, 200, error.__name__)
+            self.assertEqual(len(stub.requests), 2, error.__name__)
 
-    def test_second_failure_is_not_retried_again(self):
-        self.fail('Appointment', UPCOMING_COLUMNS, httpx.ReadError('dropped'), times=5)
-        r, body = self.get(url('dashboard.index'))
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.selects('Appointment', UPCOMING_COLUMNS), 2)
-        self.assertIn(UNAVAILABLE_LIST, self.card(body, 'Upcoming appointments'))
+    def test_head_is_a_read(self):
+        stub = Stub(httpx.ReadError)
+        http(stub).head('/rest/v1/Color')
+        self.assertEqual(len(stub.requests), 2)
 
-    def test_other_errors_are_not_retried(self):
-        for error in (Exception('permission denied'), httpx.ReadTimeout('slow'), ValueError('bad')):
-            self.db.log.clear()
-            self.fail('Appointment', UPCOMING_COLUMNS, error)
-            self.get(url('dashboard.index'))
-            self.assertEqual(self.selects('Appointment', UPCOMING_COLUMNS), 1, type(error).__name__)
+    def test_second_failure_is_raised_not_retried_again(self):
+        stub = Stub(httpx.ReadError, fails=5)
+        with self.assertRaises(httpx.ReadError):
+            http(stub).get('/rest/v1/Color')
+        self.assertEqual(len(stub.requests), 2)
 
-    def test_counts_rpc_is_retried_instead_of_falling_back(self):
-        calls = {'n': 0}
+    def test_writes_are_never_retried(self):
+        for method, path in (('POST', '/rest/v1/Sale'), ('PATCH', '/rest/v1/Sale'),
+                             ('PUT', '/auth/v1/admin/users/1'), ('DELETE', '/rest/v1/Sale'),
+                             ('POST', '/rest/v1/rpc/record_spare_part_sale'),
+                             ('POST', '/rest/v1/rpc/cancel_paid_online_order'),
+                             ('POST', '/auth/v1/token'), ('POST', '/auth/v1/logout'),
+                             ('POST', '/storage/v1/object/product-images/a.jpg')):
+            stub = Stub(httpx.ReadError)
+            with self.assertRaises(httpx.ReadError, msg=f'{method} {path}'):
+                http(stub).request(method, path, json={})
+            self.assertEqual(len(stub.requests), 1, f'{method} {path}')
 
-        def handler(db, params):
-            calls['n'] += 1
-            if calls['n'] == 1:
-                raise httpx.ReadError('dropped')
-            return sql_counts(db.tables, dash._today().isoformat())
-        self.db.rpc_handlers['dashboard_counts'] = handler
-        r, body = self.get(url('dashboard.index'))
-        self.assertEqual(calls['n'], 2)
-        self.assertEqual([e for e in self.db.log if e[0] == 'Color'], [])     # no fallback queries
-        self.assertIn('3 records', body)
+    def test_read_only_functions_are_retried(self):
+        for name in ('dashboard_counts', 'is_staff'):
+            stub = Stub(httpx.ReadError, payload={})
+            self.assertEqual(http(stub).post(f'/rest/v1/rpc/{name}', json={}).status_code, 200, name)
+            self.assertEqual(len(stub.requests), 2, name)
 
-    def test_paged_reads_are_retried(self):
-        self.fail('Appointment', SUMMARY_COLUMNS, httpx.RemoteProtocolError('dropped'))
-        r, body = self.get(url('dashboard.index'))
-        self.assertEqual(self.selects('Appointment', SUMMARY_COLUMNS), 2)
-        self.assertNotIn('dash-unavailable', body)
+    def test_function_name_must_match_exactly(self):
+        for path in ('/rest/v1/rpc/dashboard_counts_reset', '/rest/v1/rpc/not_is_staff',
+                     '/rest/v1/dashboard_counts'):
+            stub = Stub(httpx.ReadError)
+            with self.assertRaises(httpx.ReadError, msg=path):
+                http(stub).post(path, json={})
+            self.assertEqual(len(stub.requests), 1, path)
 
-    def test_retry_helper_directly(self):
-        calls = []
+    def test_timeouts_and_other_errors_are_not_retried(self):
+        for error in (httpx.ReadTimeout, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ProxyError):
+            stub = Stub(error)
+            with self.assertRaises(error):
+                http(stub).get('/rest/v1/Color')
+            self.assertEqual(len(stub.requests), 1, error.__name__)
+        self.assertEqual(set(rr.RETRYABLE_ERRORS), set(RETRYABLE))
+        for error in rr.RETRYABLE_ERRORS:
+            self.assertFalse(issubclass(error, httpx.TimeoutException), error)
 
-        def execute():
-            calls.append(1)
-            if len(calls) == 1:
-                raise httpx.ConnectError('dropped')
-            return 'ok'
-        self.assertEqual(dash._execute_read(execute), 'ok')
-        self.assertEqual(len(calls), 2)
+    def test_http_errors_are_returned_not_retried(self):
+        class Forbidden(Stub):
+            def handle_request(self, request):
+                self.requests.append(request.method)
+                return httpx.Response(403, json={'message': 'denied'}, request=request)
+        stub = Forbidden()
+        self.assertEqual(http(stub).get('/rest/v1/Color').status_code, 403)
+        self.assertEqual(len(stub.requests), 1)
 
-    def test_builder_wrapper_keeps_chaining_and_values(self):
-        wrapped = dash._reads.table('Color').select('*', count='exact').order('ColorID')
-        self.assertIsInstance(wrapped, dash._RetryingBuilder)
-        self.assertEqual(wrapped.table, 'Color')                     # plain attributes pass through
-        self.assertEqual(len(wrapped.execute().data), 3)
+    def test_close_reaches_the_inner_transport(self):
+        closed = []
+
+        class Closing(Stub):
+            def close(self):
+                closed.append(True)
+        rr.ReadRetryTransport(Closing()).close()
+        self.assertEqual(closed, [True])
 
 
-class AllDashboardReadsRetry(unittest.TestCase):
-    def source(self):
-        with open(os.path.join(REPO, 'app', 'dashboard', 'routes.py'), encoding='utf-8') as f:
-            return f.read()
+class ClientInstall(unittest.TestCase):
+    """A real supabase-py client (dummy URL and key), its network replaced by a stub."""
 
-    def test_no_direct_client_calls_outside_the_wrapper(self):
-        src = self.source()
-        body = src[src.index('_reads = _Reads()'):]
-        self.assertNotIn('supabase.table(', body)
-        self.assertNotIn('supabase.rpc(', body)
-        self.assertNotIn('supabase.storage', body)
-        self.assertGreaterEqual(body.count('_reads.table('), 20)
-        self.assertEqual(body.count("_reads.rpc(COUNTS_RPC)"), 1)
+    def client(self):
+        from supabase import create_client
+        return rr.install_read_retry(create_client(BASE, 'anon.key.value'))
+
+    def stub_rest(self, client, stub):
+        client.postgrest.session._transport.inner = stub
+        return stub
+
+    def test_select_is_retried_end_to_end(self):
+        c = self.client()
+        stub = self.stub_rest(c, Stub(httpx.ReadError, payload=[{'ColorID': 1}]))
+        self.assertEqual(c.table('Color').select('*').execute().data, [{'ColorID': 1}])
+        self.assertEqual(stub.requests, [('GET', '/rest/v1/Color')] * 2)
+
+    def test_count_query_is_retried_end_to_end(self):
+        c = self.client()
+        stub = self.stub_rest(c, Stub(httpx.RemoteProtocolError, payload=[]))
+        c.table('Color').select('ColorID', count='exact').limit(1).execute()
+        self.assertEqual(len(stub.requests), 2)
+
+    def test_dashboard_counts_rpc_is_retried_end_to_end(self):
+        c = self.client()
+        stub = self.stub_rest(c, Stub(httpx.ReadError, payload={'color': 3}))
+        self.assertEqual(c.rpc('dashboard_counts', {}).execute().data, {'color': 3})
+        self.assertEqual(stub.requests, [('POST', '/rest/v1/rpc/dashboard_counts')] * 2)
+
+    def test_insert_update_delete_and_write_rpc_are_not_retried(self):
+        c = self.client()
+        for run in (lambda: c.table('Sale').insert({'SaleID': 1}).execute(),
+                    lambda: c.table('Sale').update({'Notes': 'x'}).eq('SaleID', 1).execute(),
+                    lambda: c.table('Sale').delete().eq('SaleID', 1).execute(),
+                    lambda: c.rpc('record_spare_part_sale', {}).execute()):
+            stub = self.stub_rest(c, Stub(httpx.ReadError))
+            with self.assertRaises(httpx.ReadError):
+                run()
+            self.assertEqual(len(stub.requests), 1)
+
+    def test_rest_client_rebuilt_after_sign_in_or_out_keeps_the_retry(self):
+        c = self.client()
+        first = c.postgrest
+        c._postgrest = None                       # what supabase-py does on SIGNED_IN / SIGNED_OUT
+        self.assertIsNot(c.postgrest, first)
+        self.assertIsInstance(c.postgrest.session._transport, rr.ReadRetryTransport)
+
+    def test_auth_client_has_the_retry(self):
+        c = self.client()
+        self.assertIsInstance(c.auth._http_client._transport, rr.ReadRetryTransport)
+        self.assertIs(c.auth.admin._http_client, c.auth._http_client)
+
+    def test_auth_get_user_is_retried(self):
+        c = self.client()
+        user = {'id': 'u1', 'aud': 'authenticated', 'role': 'authenticated', 'email': 'a@b.c',
+                'app_metadata': {}, 'user_metadata': {}, 'created_at': '2026-01-01T00:00:00Z'}
+        stub = Stub(httpx.ReadError, payload=user)
+        c.auth._http_client._transport.inner = stub
+        self.assertEqual(c.auth.get_user('jwt-token').user.id, 'u1')
+        self.assertEqual(stub.requests, [('GET', '/auth/v1/user')] * 2)
+
+    def test_sign_in_is_not_retried(self):
+        c = self.client()
+        stub = Stub(httpx.ReadError)
+        c.auth._http_client._transport.inner = stub
+        with self.assertRaises(Exception):
+            c.auth.sign_in_with_password({'email': 'a@b.c', 'password': 'pw'})
+        self.assertEqual(len(stub.requests), 1)
+
+    def test_clients_use_http1_not_one_shared_http2_connection(self):
+        c = self.client()
+        for transport in (c.postgrest.session._transport, c.auth._http_client._transport):
+            self.assertTrue(transport.inner._pool._http1)
+            self.assertFalse(transport.inner._pool._http2)
+        c._postgrest = None
+        self.assertFalse(c.postgrest.session._transport.inner._pool._http2)
+
+    def test_install_twice_wraps_once(self):
+        c = self.client()
+        rr.install_read_retry(c)
+        self.assertIsInstance(c.postgrest.session._transport.inner, httpx.HTTPTransport)
+        self.assertIsInstance(c.auth._http_client._transport.inner, httpx.HTTPTransport)
+
+    def test_install_wraps_an_already_built_rest_client(self):
+        from supabase import create_client
+        c = create_client(BASE, 'anon.key.value')
+        c.postgrest
+        rr.install_read_retry(c)
+        self.assertIsInstance(c.postgrest.session._transport, rr.ReadRetryTransport)
+
+
+class EveryClientHasTheRetry(unittest.TestCase):
+    def test_every_client_the_app_creates_is_wrapped(self):
+        found = 0
+        for root, _dirs, files in os.walk(os.path.join(REPO, 'app')):
+            for name in files:
+                if not name.endswith('.py'):
+                    continue
+                with open(os.path.join(root, name), encoding='utf-8') as f:
+                    src = f.read()
+                calls = len(re.findall(r'\bcreate_client\(', src))
+                found += calls
+                self.assertEqual(src.count('install_read_retry(create_client('), calls, name)
+        self.assertEqual(found, 4)
+
+    def test_portal_clients_have_the_retry(self):
+        from app.modules.employee_portal.decorators import new_anon_client as employee_client
+        from app.modules.supplier_portal.decorators import new_anon_client as supplier_client
+        for make in (employee_client, supplier_client):
+            c = make()
+            self.assertIsInstance(c.postgrest.session._transport, rr.ReadRetryTransport)
+            self.assertIsInstance(c.auth._http_client._transport, rr.ReadRetryTransport)
+
+    def test_dashboard_has_no_retry_of_its_own(self):
+        for name in ('_reads', '_Reads', '_RetryingBuilder', '_execute_read', 'RETRYABLE_ERRORS'):
+            self.assertFalse(hasattr(dash, name), name)
 
     def test_the_dashboard_never_writes(self):
-        src = self.source()
+        with open(os.path.join(REPO, 'app', 'dashboard', 'routes.py'), encoding='utf-8') as f:
+            src = f.read()
         for op in ('.insert(', '.update(', '.upsert(', '.delete('):
             self.assertNotIn(op, src)
 
-    def test_only_transport_errors_are_retried(self):
-        self.assertEqual(set(dash.RETRYABLE_ERRORS), set(RETRYABLE))
-        for error in dash.RETRYABLE_ERRORS:
-            self.assertFalse(issubclass(error, httpx.TimeoutException), error)
+
+class DashboardWhenTheRetryAlsoFails(RetryBase):
+    """What reaches the dashboard is the error after the retry: the list says unavailable."""
+
+    def test_failed_read_after_retry_shows_unavailable(self):
+        self.fail('Appointment', UPCOMING_COLUMNS, httpx.ReadError('dropped twice'), times=5)
+        r, body = self.get(url('dashboard.index'))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(UNAVAILABLE_LIST, self.card(body, 'Upcoming appointments'))
+
+    def test_failed_counts_rpc_falls_back(self):
+        def handler(db, params):
+            raise httpx.ReadError('dropped twice')
+        self.db.rpc_handlers['dashboard_counts'] = handler
+        r, body = self.get(url('dashboard.index'))
+        self.assertIn('3 records', body)
 
 
 # =============================================================================================

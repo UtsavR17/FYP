@@ -36,7 +36,7 @@ MUTATIONS = {
         "    if now >= _rpc_state['missing_until']:\n",
         "    if _rpc_state['missing_until'] == 0.0:\n"),
     'rpc not used': (DASH,
-        "            return _counts_from_rpc(_reads.rpc(COUNTS_RPC).execute().data)\n",
+        "            return _counts_from_rpc(supabase.rpc(COUNTS_RPC).execute().data)\n",
         "            raise RuntimeError('rpc off')\n"),
     'sql key renamed': (SQL,
         "    'attendance_open',         (SELECT",
