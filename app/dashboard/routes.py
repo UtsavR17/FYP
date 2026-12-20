@@ -1,4 +1,7 @@
+import logging
 import re
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 
 from flask import render_template, session, url_for
@@ -32,8 +35,71 @@ ONLINE_PARTS_SOLD_STATUSES = [
     'Paid', 'Processing', 'Ready for Pickup', 'Out for Delivery', 'Completed',
 ]
 
+log = logging.getLogger(__name__)
+
+# -- Dashboard counts in one call (Task 64, fix 1) -----------------------------
+# The database function dashboard_counts() (docs/Task64_SQL_dashboard_counts.sql) returns every
+# count below as one JSON object. Until it exists the separate queries are used instead.
+COUNTS_RPC = 'dashboard_counts'
+COUNT_KEYS = (
+    'color', 'category', 'brand', 'model', 'spare_parts', 'stock', 'service', 'role',
+    'employee', 'supplier', 'compatibility', 'purchase_order', 'customer', 'customer_bike',
+    'new_motorbike', 'appointment', 'sale', 'payment', 'online_order', 'supplier_application',
+    'online_order_to_process', 'online_order_reserved', 'online_order_overdue',
+    'supplier_application_pending', 'appointment_to_confirm', 'employee_leave',
+    'employee_on_leave_today', 'attendance', 'attendance_open',
+)
+# After the function is reported missing, the separate queries are used without asking again
+# for this long, so a deploy before the SQL costs one extra call per 10 minutes, not per page.
+RPC_MISSING_RETRY_SECONDS = 600
+_rpc_state = {'missing_until': 0.0, 'warned': False}
+_rpc_lock = threading.Lock()
+
+
+def _is_missing_function(error):
+    """True when PostgREST says the function does not exist (the SQL has not been run yet)."""
+    code = str(getattr(error, 'code', '') or '')
+    return code in ('PGRST202', '42883') or 'Could not find the function' in str(error)
+
+
+def _counts_from_rpc(data):
+    """Map the dashboard_counts() JSON to the counts dict; a missing or bad value counts 0."""
+    if isinstance(data, list) and len(data) == 1:
+        data = data[0]
+    if not isinstance(data, dict):
+        raise ValueError('dashboard_counts returned an unexpected shape')
+    counts = {}
+    for key in COUNT_KEYS:
+        value = data.get(key)
+        counts[key] = value if isinstance(value, int) and not isinstance(value, bool) else 0
+    return counts
+
 
 def _get_dashboard_counts():
+    """
+    Every dashboard count in one database call (dashboard_counts). If that function is missing
+    or fails, the separate queries below give the same numbers.
+    """
+    now = time.time()
+    if now >= _rpc_state['missing_until']:
+        try:
+            return _counts_from_rpc(supabase.rpc(COUNTS_RPC).execute().data)
+        except Exception as e:
+            if _is_missing_function(e):
+                with _rpc_lock:
+                    _rpc_state['missing_until'] = now + RPC_MISSING_RETRY_SECONDS
+                    first = not _rpc_state['warned']
+                    _rpc_state['warned'] = True
+                if first:
+                    log.warning('Database function %s() not found: using separate count queries '
+                                'until docs/Task64_SQL_dashboard_counts.sql is run.', COUNTS_RPC)
+            else:
+                log.warning('Database function %s() failed (%s): using separate count queries.',
+                            COUNTS_RPC, type(e).__name__)
+    return _get_dashboard_counts_by_queries()
+
+
+def _get_dashboard_counts_by_queries():
     """
     Query the total record count for each Phase 1 table.
     Each query is wrapped individually so a single failure
