@@ -64,7 +64,7 @@ def _is_missing_function(error):
 
 
 def _counts_from_rpc(data):
-    """Map the dashboard_counts() JSON to the counts dict; a missing or bad value counts 0."""
+    """Map the dashboard_counts() JSON to the counts dict; a missing or bad value is None."""
     if isinstance(data, list) and len(data) == 1:
         data = data[0]
     if not isinstance(data, dict):
@@ -72,7 +72,10 @@ def _counts_from_rpc(data):
     counts = {}
     for key in COUNT_KEYS:
         value = data.get(key)
-        counts[key] = value if isinstance(value, int) and not isinstance(value, bool) else 0
+        if isinstance(value, int) and not isinstance(value, bool):
+            counts[key] = value
+        else:
+            counts[key] = _count_failed(key, ValueError('missing from dashboard_counts'))
     return counts
 
 
@@ -100,12 +103,22 @@ def _get_dashboard_counts():
     return _get_dashboard_counts_by_queries()
 
 
+def _count_failed(key, error):
+    """
+    A count that could not be read: log it once, with the tile's key and the error type only
+    (no query text, no token), and return None so the tile shows a dash instead of 0.
+    """
+    log.warning('Dashboard count "%s" unavailable (%s).', key, type(error).__name__)
+    return None
+
+
 def _get_dashboard_counts_by_queries():
     """
     Query the total record count for each Phase 1 table.
     Each query is wrapped individually so a single failure
     does not crash the entire dashboard.
-    Returns a dict mapping a short key to an integer count.
+    Returns a dict mapping a short key to an integer count, or to None when that
+    count could not be read (the tile then shows a dash, never 0; Task 64).
     """
     queries = [
         ('color',       'Color'),
@@ -137,8 +150,8 @@ def _get_dashboard_counts_by_queries():
                 '*', count='exact'
             ).execute()
             counts[key] = result.count if result.count is not None else 0
-        except Exception:
-            counts[key] = 0
+        except Exception as e:
+            counts[key] = _count_failed(key, e)
 
     # Online orders waiting for staff (Task 40, split by type in Task 42).
     # Each count has its own try, like every count.
@@ -151,8 +164,8 @@ def _get_dashboard_counts_by_queries():
             .execute()
         )
         counts['online_order_to_process'] = result.count or 0
-    except Exception:
-        counts['online_order_to_process'] = 0
+    except Exception as e:
+        counts['online_order_to_process'] = _count_failed('online_order_to_process', e)
 
     try:
         result = (
@@ -163,8 +176,8 @@ def _get_dashboard_counts_by_queries():
             .execute()
         )
         counts['online_order_reserved'] = result.count or 0
-    except Exception:
-        counts['online_order_reserved'] = 0
+    except Exception as e:
+        counts['online_order_reserved'] = _count_failed('online_order_reserved', e)
 
     try:
         result = (
@@ -176,8 +189,8 @@ def _get_dashboard_counts_by_queries():
             .execute()
         )
         counts['online_order_overdue'] = result.count or 0
-    except Exception:
-        counts['online_order_overdue'] = 0
+    except Exception as e:
+        counts['online_order_overdue'] = _count_failed('online_order_overdue', e)
 
     # Supplier applications waiting for review (Task 46). Its own try, like every count.
     try:
@@ -188,8 +201,8 @@ def _get_dashboard_counts_by_queries():
             .execute()
         )
         counts['supplier_application_pending'] = result.count or 0
-    except Exception:
-        counts['supplier_application_pending'] = 0
+    except Exception as e:
+        counts['supplier_application_pending'] = _count_failed('supplier_application_pending', e)
 
     # Online bookings waiting for confirmation (Task 44): Pending with no employee.
     try:
@@ -201,15 +214,15 @@ def _get_dashboard_counts_by_queries():
             .execute()
         )
         counts['appointment_to_confirm'] = result.count or 0
-    except Exception:
-        counts['appointment_to_confirm'] = 0
+    except Exception as e:
+        counts['appointment_to_confirm'] = _count_failed('appointment_to_confirm', e)
 
     # Employee Portal (Task 50). Every count has its own try, like every count.
     try:
         result = supabase.table('Leave_Request').select('LeaveID', count='exact').execute()
         counts['employee_leave'] = result.count or 0
-    except Exception:
-        counts['employee_leave'] = 0
+    except Exception as e:
+        counts['employee_leave'] = _count_failed('employee_leave', e)
 
     try:
         today = _today().isoformat()
@@ -222,14 +235,14 @@ def _get_dashboard_counts_by_queries():
             .execute()
         ).data or []
         counts['employee_on_leave_today'] = len({r.get('Employee_EmployeeID') for r in rows})
-    except Exception:
-        counts['employee_on_leave_today'] = 0
+    except Exception as e:
+        counts['employee_on_leave_today'] = _count_failed('employee_on_leave_today', e)
 
     try:
         result = supabase.table('Attendance').select('AttendanceID', count='exact').execute()
         counts['attendance'] = result.count or 0
-    except Exception:
-        counts['attendance'] = 0
+    except Exception as e:
+        counts['attendance'] = _count_failed('attendance', e)
 
     try:
         result = (
@@ -239,8 +252,8 @@ def _get_dashboard_counts_by_queries():
             .execute()
         )
         counts['attendance_open'] = result.count or 0
-    except Exception:
-        counts['attendance_open'] = 0
+    except Exception as e:
+        counts['attendance_open'] = _count_failed('attendance_open', e)
 
     return counts
 
@@ -418,8 +431,8 @@ def _get_bikes_available_count():
             .execute()
         )
         return result.count or 0
-    except Exception:
-        return 0
+    except Exception as e:
+        return _count_failed('bikes_available', e)
 
 
 def _get_payments_this_month(today):
@@ -705,8 +718,8 @@ def _fetch_low_stock():
         )
         rows = result.data or []
         total = result.count or 0
-    except Exception:
-        return 0, [], {}, {}
+    except Exception as e:
+        return _count_failed('low_stock', e), [], {}, {}
 
     parts = _lookup(
         'Spare_Parts', 'SP_id', 'SP_id, SP_name',
@@ -856,7 +869,7 @@ def _build_module_groups(counts):
     def tile(key, label, icon, endpoint, desc):
         return {
             'label': label,
-            'count': counts.get(key, 0),
+            'count': counts.get(key),     # None = unavailable: the tile shows a dash
             'icon':  icon,
             'url':   url_for(endpoint),
             'desc':  desc,
@@ -963,9 +976,9 @@ def index():
         ('appointments',    appointments_and_parts_usage,     (_empty_appointment_summary(), ([], {}))),
         ('sales',           lambda: _get_sales_rows(window_start, window_end), []),
         ('online parts',    lambda: _get_online_parts_by_month(index_of, window_start, window_end), []),
-        ('low stock',       _fetch_low_stock,                 (0, [], {}, {})),
+        ('low stock',       _fetch_low_stock,                 (None, [], {}, {})),
         ('payments',        lambda: _get_payments_this_month(today), 0.0),
-        ('bikes available', _get_bikes_available_count,       0),
+        ('bikes available', _get_bikes_available_count,       None),
         ('upcoming',        lambda: _fetch_upcoming_appointments(today), ([], {}, {})),
         ('open orders',     _fetch_open_purchase_orders,      ([], {})),
         ('recent payments', _fetch_recent_payments,           []),

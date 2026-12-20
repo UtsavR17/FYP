@@ -2038,6 +2038,15 @@ label.form-label {
     color: var(--text-muted);
 }
 
+/* A count that could not be loaded (Task 64): a dash and a small hint, never 0. */
+.dash-unavailable-hint {
+    margin-left: 0.35em;
+    font-size: 0.68rem;
+    font-weight: 500;
+    font-style: italic;
+    color: var(--text-muted);
+}
+
 .dash-tile-arrow {
     margin-left: auto;
     font-size: 0.7rem;
