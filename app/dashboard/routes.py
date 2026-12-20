@@ -167,6 +167,16 @@ def _count_failed(key, error):
     return None
 
 
+def _read_failed(name, error):
+    """
+    A dashboard list or amount that could not be read: log it once with its name and the error
+    type only, and return None so the page says "unavailable" instead of showing an empty list
+    or a zero.
+    """
+    log.warning('Dashboard read "%s" unavailable (%s).', name, type(error).__name__)
+    return None
+
+
 def _get_dashboard_counts_by_queries():
     """
     Query the total record count for each Phase 1 table.
@@ -446,6 +456,13 @@ def _empty_appointment_summary():
     }
 
 
+def _unavailable_appointment_summary():
+    """The summary used when the whole appointments job failed: no KPI number, empty charts."""
+    summary = _empty_appointment_summary()
+    summary['today_count'] = None
+    return summary
+
+
 def _get_appointment_summary(today, window_start, window_end):
     """
     One paged query over Appointment (id, date, status) feeds three widgets:
@@ -459,7 +476,8 @@ def _get_appointment_summary(today, window_start, window_end):
             .select('AppointmentID, Appointment_Date, Status')
             .order('AppointmentID')
         ))
-    except Exception:
+    except Exception as e:
+        summary['today_count'] = _read_failed('appointments', e)
         return summary
 
     for row in rows:
@@ -503,8 +521,8 @@ def _get_payments_this_month(today):
             .lt('PaymentDate', month_end.isoformat())
             .order('PaymentID')
         ))
-    except Exception:
-        return 0.0
+    except Exception as e:
+        return _read_failed('payments_this_month', e)
     return sum(_to_float(r.get('AmountPaid')) for r in rows)
 
 
@@ -662,8 +680,8 @@ def _fetch_upcoming_appointments(today):
             .execute()
         )
         rows = result.data or []
-    except Exception:
-        return [], {}, {}
+    except Exception as e:
+        return _read_failed('upcoming_appointments', e), {}, {}
 
     bikes = _lookup(
         'Customer_bike', 'BikeID',
@@ -680,6 +698,8 @@ def _fetch_upcoming_appointments(today):
 def _build_upcoming_appointments(fetched, today):
     """Table rows (with links) for the upcoming appointments read by the worker."""
     rows, bikes, customers = fetched
+    if rows is None:
+        return None          # read failed: the card says "unavailable"
     items = []
     for r in rows:
         appt_date = _parse_date(r.get('Appointment_Date'))
@@ -723,8 +743,8 @@ def _fetch_open_purchase_orders():
             .execute()
         )
         rows = result.data or []
-    except Exception:
-        return [], {}
+    except Exception as e:
+        return _read_failed('open_purchase_orders', e), {}
 
     suppliers = _lookup(
         'Supplier', 'SupplierID', 'SupplierID, SupplierName',
@@ -736,6 +756,8 @@ def _fetch_open_purchase_orders():
 def _build_open_purchase_orders(fetched, today):
     """Table rows (with links) for the open purchase orders read by the worker."""
     rows, suppliers = fetched
+    if rows is None:
+        return None          # read failed: the card says "unavailable"
     items = []
     for r in rows:
         expected = _parse_date(r.get('ExpectedDate'))
@@ -774,7 +796,7 @@ def _fetch_low_stock():
         rows = result.data or []
         total = result.count or 0
     except Exception as e:
-        return _count_failed('low_stock', e), [], {}, {}
+        return _count_failed('low_stock', e), None, {}, {}
 
     parts = _lookup(
         'Spare_Parts', 'SP_id', 'SP_id, SP_name',
@@ -790,6 +812,8 @@ def _fetch_low_stock():
 def _build_low_stock(fetched):
     """(total_count, table rows with links) from what the worker read."""
     total, rows, parts, brands = fetched
+    if rows is None:
+        return total, None   # read failed: the card says "unavailable"
     items = []
     for r in rows:
         qoh = int(_to_float(r.get('QOH')))
@@ -817,12 +841,14 @@ def _fetch_recent_payments():
             .execute()
         )
         return result.data or []
-    except Exception:
-        return []
+    except Exception as e:
+        return _read_failed('recent_payments', e)
 
 
 def _build_recent_payments(rows, today):
     """Table rows (with links) for the latest payments read by the worker."""
+    if rows is None:
+        return None          # read failed: the card says "unavailable"
     items = []
     for r in rows:
         sale_id = r.get('Sale_SaleID')
@@ -1028,15 +1054,15 @@ def index():
      payments_month, bikes_available, upcoming_fetched, open_po_fetched,
      recent_payment_rows) = _run_parallel([
         ('counts',          _get_dashboard_counts,            {}),
-        ('appointments',    appointments_and_parts_usage,     (_empty_appointment_summary(), ([], {}))),
+        ('appointments',    appointments_and_parts_usage,     (_unavailable_appointment_summary(), ([], {}))),
         ('sales',           lambda: _get_sales_rows(window_start, window_end), []),
         ('online parts',    lambda: _get_online_parts_by_month(index_of, window_start, window_end), []),
-        ('low stock',       _fetch_low_stock,                 (None, [], {}, {})),
-        ('payments',        lambda: _get_payments_this_month(today), 0.0),
+        ('low stock',       _fetch_low_stock,                 (None, None, {}, {})),
+        ('payments',        lambda: _get_payments_this_month(today), None),
         ('bikes available', _get_bikes_available_count,       None),
-        ('upcoming',        lambda: _fetch_upcoming_appointments(today), ([], {}, {})),
-        ('open orders',     _fetch_open_purchase_orders,      ([], {})),
-        ('recent payments', _fetch_recent_payments,           []),
+        ('upcoming',        lambda: _fetch_upcoming_appointments(today), (None, {}, {})),
+        ('open orders',     _fetch_open_purchase_orders,      (None, {})),
+        ('recent payments', _fetch_recent_payments,           None),
     ], session.get('access_token'))
 
     motorcycle_sales, parts_sales = _combine_sales_series(
@@ -1065,8 +1091,8 @@ def index():
         {
             'label': 'Payments received',
             'period': 'This month',
-            'value': _format_mur_compact(payments_month),
-            'title': _format_mur(payments_month),
+            'value': None if payments_month is None else _format_mur_compact(payments_month),
+            'title': None if payments_month is None else _format_mur(payments_month),
             'icon':  'fa-arrow-trend-up',
             'url':   url_for('payment.index'),
         },
