@@ -499,7 +499,8 @@ class F1SaleForm(Fix1Base):
 
     def test_sale_date_defaults_to_today(self):
         _, page = self.get(url('sale.create'))
-        self.assertRegex(page, r'name="SaleDate"\s+value="%s"' % TODAY)
+        # Task 61: the date is shown locked (disabled, no name) and set by the server.
+        self.assertRegex(page, r'id="SaleDate"\s+value="%s"\s+disabled' % TODAY)
 
     def test_only_salespeople_listed(self):
         _, page = self.get(url('sale.create'))

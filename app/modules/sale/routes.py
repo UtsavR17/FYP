@@ -12,7 +12,6 @@ from app.utils.flash_messages import flash_success, flash_error, flash_warning
 from app.utils.validators import required_fields, is_positive_number
 from app.utils.order_ref import format_order_ref
 from app.utils.ids import display_id, legacy_ref, parse_id_query, typed_id
-from datetime import date as date_type
 from app.utils.text import norm
 from app.modules.online_order.routes import today_mauritius
 from app.modules.payment.routes import CENT, payment_summary, _is_online_payment
@@ -126,16 +125,13 @@ def _inserted_sale_id(result):
     return sale_id
 
 
-def _validate_date(raw_value, field_label):
-    """Validate a date string. Returns (date_str_or_None, error_or_None)."""
-    value = (raw_value or '').strip()
-    if not value:
-        return None, f'{field_label} is required.'
-    try:
-        date_type.fromisoformat(value)
-        return value, None
-    except ValueError:
-        return None, f'{field_label} must be a valid date.'
+def _server_sale_date():
+    """
+    The date of a new sale, always set here and never taken from the form: today's date
+    in Mauritius (UTC+4). The server's own date is not used, because Render runs in UTC and
+    that date is a day behind between 00:00 and 04:00 Mauritius time.
+    """
+    return today_mauritius().isoformat()
 
 
 def _build_bike_label(nb_id, year, model_desc, brand_name, colour=None):
@@ -734,9 +730,7 @@ def _create_spare_part_sale(form_data, employee_options):
         if customer_id is None:
             form_data['Customer_CustomerID'] = ''
 
-    sale_date, date_err = _validate_date(form_data.get('SaleDate'), 'Sale Date')
-    if date_err:
-        errors['SaleDate'] = date_err
+    sale_date = form_data['SaleDate']
 
     employee_id, employee_error = _parse_salesperson(form_data.get('Employee_EmployeeID'), employee_options)
     if employee_error:
@@ -1060,10 +1054,12 @@ def create():
      has_salespeople) = _get_form_options()
 
     if request.method == 'GET':
-        form_data = {'SaleDate': today_mauritius().isoformat()}
+        form_data = {'SaleDate': _server_sale_date()}
 
     if request.method == 'POST':
         form_data = request.form.to_dict()
+        # The sale date is set by the server: any SaleDate in the post is ignored.
+        form_data['SaleDate'] = _server_sale_date()
 
         # The sale type decides the form: Spare Part sales go to the database function,
         # Motorcycle sales continue below exactly as before.
@@ -1081,7 +1077,7 @@ def create():
         cust_id_raw = form_data.get('Customer_CustomerID', '').strip()
         nb_id_raw   = form_data.get('New_MotorBike_NB_ID', '').strip()
         emp_id_raw  = form_data.get('Employee_EmployeeID', '').strip()
-        date_raw    = form_data.get('SaleDate', '').strip()
+        sale_date   = form_data['SaleDate']
         amount_raw  = form_data.get('TotalAmount', '').strip()
 
         customer_id, selected_customer, customer_error = _parse_customer(cust_id_raw)
@@ -1098,10 +1094,6 @@ def create():
                 nb_id = int(nb_id_raw)
             except ValueError:
                 errors['New_MotorBike_NB_ID'] = 'Please select a valid motorbike.'
-
-        sale_date, date_err = _validate_date(date_raw, 'Sale Date')
-        if date_err:
-            errors['SaleDate'] = date_err
 
         total_amount = None
         if not amount_raw:
@@ -1229,11 +1221,13 @@ def edit(sale_id):
 
     if request.method == 'POST':
         form_data = request.form.to_dict()
+        # The sale date never changes on edit: any SaleDate in the post is ignored, the
+        # stored date is shown again and the update below leaves it out.
+        form_data['SaleDate'] = record.get('SaleDate')
 
         cust_id_raw = form_data.get('Customer_CustomerID', '').strip()
         nb_id_raw   = form_data.get('New_MotorBike_NB_ID', '').strip()
         emp_id_raw  = form_data.get('Employee_EmployeeID', '').strip()
-        date_raw    = form_data.get('SaleDate', '').strip()
         amount_raw  = form_data.get('TotalAmount', '').strip()
 
         customer_id, selected_customer, customer_error = _parse_customer(cust_id_raw)
@@ -1253,10 +1247,6 @@ def edit(sale_id):
                 nb_id = int(nb_id_raw)
             except ValueError:
                 errors['New_MotorBike_NB_ID'] = 'Please select a valid motorbike.'
-
-        sale_date, date_err = _validate_date(date_raw, 'Sale Date')
-        if date_err:
-            errors['SaleDate'] = date_err
 
         total_amount = None
         if not amount_raw:
@@ -1293,7 +1283,6 @@ def edit(sale_id):
                     'Customer_CustomerID': customer_id,
                     'New_MotorBike_NB_ID': nb_id,
                     'Employee_EmployeeID': employee_id,
-                    'SaleDate':            sale_date,
                     'TotalAmount':         total_amount,
                 }).eq('SaleID', sale_id).execute()
 
