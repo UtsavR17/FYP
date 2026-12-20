@@ -135,14 +135,18 @@
         <!-- Row 2: Sale Date | Total Amount -->
         <div class="row">
             <div class="col-md-4">
-                {{ date_field(
-                    name      = 'SaleDate',
-                    label     = 'Sale Date',
-                    value     = form_data.get('SaleDate', ''),
-                    required  = True,
-                    error     = errors.get('SaleDate', ''),
-                    help_text = 'The date the sale was completed.'
-                ) }}
+                {# Locked: the server sets the date of a new sale (today, Mauritius time) and
+                   keeps the stored date on edit. The field has no name, so it is never posted. #}
+                <div class="mb-3">
+                    <label for="SaleDate" class="form-label">Sale Date</label>
+                    <input type="date" class="form-control" id="SaleDate"
+                           value="{{ ((form_data.get('SaleDate') or '')|string)[:10] }}"
+                           disabled aria-describedby="SaleDate-help">
+                    <div id="SaleDate-help" class="form-text text-muted">
+                        {% if is_edit %}Set automatically when the sale was recorded. It cannot be changed.
+                        {% else %}Set automatically to today's date (Mauritius time). It cannot be changed.{% endif %}
+                    </div>
+                </div>
             </div>
             <div class="col-md-4" data-sale-section="Motorcycle" {% if sale_type != 'Motorcycle' %}hidden{% endif %}>
                 {{ number_field(

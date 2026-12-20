@@ -332,9 +332,11 @@ class SaleFormPicker(PickerBase):
         self.assertEqual(self.rows('Sale', SaleID=3), [])
 
     def test_other_errors_keep_the_picked_customer(self):
-        r, page, _ = self.post(url('sale.create'), sale_form(SaleDate=''))
+        # Task 61: the sale date can no longer be wrong (the server sets it), so another
+        # field error stands in for it.
+        r, page, _ = self.post(url('sale.create'), sale_form(TotalAmount=''))
         self.assertEqual(r.status_code, 200)
-        self.assertIn('Sale Date is required.', page)
+        self.assertIn('Total amount is required.', page)
         self.assertRegex(page, r'name="Customer_CustomerID" value="1"')
         self.assertIn('value="Alice Martin (NIC A1234567, 57001122)"', page)
         self.assertIn('Selected: Alice Martin (NIC A1234567, 57001122)', page)

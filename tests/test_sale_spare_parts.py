@@ -353,12 +353,13 @@ class PartsCreate(PartsBase):
         self.assertIn('Please select a valid customer.', page)
         self.assertEqual(self.rpc_calls(), [])
 
-    def test_date_checked(self):
-        r, page, _ = self.post_parts(SaleDate='')
-        self.assertIn('Sale Date is required.', page)
-        r, page, _ = self.post_parts(SaleDate='2026-13-40')
-        self.assertIn('Sale Date must be a valid date.', page)
-        self.assertEqual(self.rpc_calls(), [])
+    def test_posted_date_ignored(self):
+        # Task 61: the server sets the sale date; a missing, invalid or forged posted date
+        # neither blocks the sale nor reaches the database function.
+        for posted in ('', '2026-13-40', '2020-01-01'):
+            r, _, _ = self.post_parts(SaleDate=posted)
+            self.assertEqual(r.status_code, 302, posted)
+        self.assertEqual([c['p_sale_date'] for c in self.rpc_calls()], [TODAY] * 3)
 
     def test_line_validation(self):
         cases = [
