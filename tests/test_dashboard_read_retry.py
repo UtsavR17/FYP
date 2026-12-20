@@ -274,6 +274,14 @@ class ClientInstall(unittest.TestCase):
         self.assertIsInstance(c.postgrest.session._transport.inner, httpx.HTTPTransport)
         self.assertIsInstance(c.auth._http_client._transport.inner, httpx.HTTPTransport)
 
+    def test_wrapping_the_same_http_client_twice_changes_nothing(self):
+        c = self.client()
+        session = c.postgrest.session
+        first = session._transport
+        rr.wrap_http_client(session)
+        self.assertIs(session._transport, first)
+        self.assertNotIsInstance(session._transport.inner, rr.ReadRetryTransport)
+
     def test_install_wraps_an_already_built_rest_client(self):
         from supabase import create_client
         c = create_client(BASE, 'anon.key.value')
