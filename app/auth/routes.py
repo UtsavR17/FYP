@@ -1,8 +1,10 @@
+import time
+
 from flask import render_template, request, redirect, url_for, session, flash
 from app.auth import bp
 from app.supabase_client import supabase
 from app.utils.flash_messages import flash_error
-from app.auth.decorators import ADMIN_SESSION_KEYS
+from app.auth.decorators import ADMIN_SESSION_KEYS, AUTH_CHECKED_KEY, apply_user_token
 
 
 @bp.route('/login', methods=['GET', 'POST'])
@@ -46,6 +48,9 @@ def login():
                     session['access_token']  = response.session.access_token
                     session['refresh_token'] = response.session.refresh_token
                     session['user_email']    = response.user.email
+                    # The sign-in just verified the user: the next check is due in
+                    # AUTH_RECHECK_SECONDS (Task 64). A new login always starts a new interval.
+                    session[AUTH_CHECKED_KEY] = time.time()
                     return redirect(url_for('dashboard.index'))
 
                 try:
@@ -63,10 +68,15 @@ def logout():
     Logs the user out of both Supabase Auth and Flask's session,
     then redirects to the login page.
     """
-    try:
-        supabase.auth.sign_out()
-    except Exception:
-        pass
+    # Sign out THIS session's token (Task 64). The shared client no longer keeps a per-request
+    # Supabase session, so supabase.auth.sign_out() could pick up another user's login.
+    access_token = session.get('access_token')
+    if access_token:
+        try:
+            supabase.auth.admin.sign_out(access_token)
+        except Exception:
+            pass
+    apply_user_token(supabase, getattr(supabase, 'supabase_key', ''))
     for key in ADMIN_SESSION_KEYS:
         session.pop(key, None)
     flash('You have been signed out successfully.', 'info')

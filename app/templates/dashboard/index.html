@@ -55,7 +55,11 @@
                     <span class="dash-kpi-label">
                         {{ kpi.label }}{% if kpi.period %} <span class="dash-kpi-period">&middot; {{ kpi.period }}</span>{% endif %}
                     </span>
+                    {% if kpi.value is none %}
+                    <span class="dash-kpi-value dash-unavailable" title="This number could not be loaded. Refresh the page to try again.">-<span class="dash-unavailable-hint">unavailable</span></span>
+                    {% else %}
                     <span class="dash-kpi-value"{% if kpi.title %} title="{{ kpi.title }}"{% endif %}>{{ kpi.value }}</span>
+                    {% endif %}
                 </span>
             </a>
         </div>
@@ -402,7 +406,11 @@
                                 <span class="dash-tile-icon"><i class="fa-solid {{ t.icon }}"></i></span>
                                 <span class="dash-tile-body">
                                     <span class="dash-tile-name">{{ t.label }}</span>
+                                    {% if t.count is none %}
+                                    <span class="dash-tile-count dash-unavailable" title="This count could not be loaded. Refresh the page to try again.">-<span class="dash-unavailable-hint">unavailable</span></span>
+                                    {% else %}
                                     <span class="dash-tile-count">{{ t.count }} record{{ '' if t.count == 1 else 's' }}</span>
+                                    {% endif %}
                                     {% if t.pills %}
                                     <span class="oo-tile-pills">
                                         {% for pill in t.pills %}<span class="oo-tile-pill {{ pill.css }}">{{ pill.text }}</span>{% endfor %}
