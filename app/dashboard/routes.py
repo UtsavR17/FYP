@@ -5,6 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
+import httpx
 from flask import render_template, session, url_for
 from app.dashboard import bp
 from app.auth.decorators import apply_user_token, login_required
@@ -57,6 +58,60 @@ _rpc_state = {'missing_until': 0.0, 'warned': False}
 _rpc_lock = threading.Lock()
 
 
+# -- One retry for reads after a dropped connection ------------------------------
+# The shared client talks HTTP/2 over one connection, so when Supabase or the network drops it,
+# every read in flight fails at once within a few milliseconds (httpx.ReadError and friends,
+# no HTTP status). Every query on the dashboard is a read (selects and the STABLE
+# dashboard_counts function), so sending it again is safe: it is retried once, on a new
+# connection. Errors with an HTTP status (permissions, bad filters) and timeouts are not retried.
+RETRYABLE_ERRORS = (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.ConnectError)
+
+
+def _execute_read(execute):
+    """Call a read query's execute(); after a dropped connection, call it once more."""
+    try:
+        return execute()
+    except RETRYABLE_ERRORS as e:
+        log.warning('Dashboard read retried after a dropped connection (%s).', type(e).__name__)
+        return execute()
+
+
+class _RetryingBuilder:
+    """Wraps a query builder so that every builder it returns, down to execute(), retries."""
+
+    def __init__(self, builder):
+        self._builder = builder
+
+    def __getattr__(self, name):
+        attr = getattr(self._builder, name)
+        if name == 'execute':
+            return lambda: _execute_read(attr)
+        if not callable(attr):
+            return attr
+
+        def call(*args, **kwargs):
+            out = attr(*args, **kwargs)
+            return _RetryingBuilder(out) if hasattr(out, 'execute') else out
+        return call
+
+
+class _Reads:
+    """
+    Read-only entry point for this module: _reads.table(...) and _reads.rpc(...) behave like
+    supabase.table(...) and supabase.rpc(...), with the retry above on execute(). It looks up
+    the shared `supabase` client at call time. Use it for reads only, never for writes.
+    """
+
+    def table(self, name):
+        return _RetryingBuilder(supabase.table(name))
+
+    def rpc(self, name, params=None):
+        return _RetryingBuilder(supabase.rpc(name, params or {}))
+
+
+_reads = _Reads()
+
+
 def _is_missing_function(error):
     """True when PostgREST says the function does not exist (the SQL has not been run yet)."""
     code = str(getattr(error, 'code', '') or '')
@@ -87,7 +142,7 @@ def _get_dashboard_counts():
     now = time.time()
     if now >= _rpc_state['missing_until']:
         try:
-            return _counts_from_rpc(supabase.rpc(COUNTS_RPC).execute().data)
+            return _counts_from_rpc(_reads.rpc(COUNTS_RPC).execute().data)
         except Exception as e:
             if _is_missing_function(e):
                 with _rpc_lock:
@@ -146,7 +201,7 @@ def _get_dashboard_counts_by_queries():
     counts = {}
     for key, table_name in queries:
         try:
-            result = supabase.table(table_name).select(
+            result = _reads.table(table_name).select(
                 '*', count='exact'
             ).execute()
             counts[key] = result.count if result.count is not None else 0
@@ -157,7 +212,7 @@ def _get_dashboard_counts_by_queries():
     # Each count has its own try, like every count.
     try:
         result = (
-            supabase.table('Online_Order')
+            _reads.table('Online_Order')
             .select('OrderID', count='exact')
             .eq('OrderType', 'Parts')
             .eq('Status', 'Paid')
@@ -169,7 +224,7 @@ def _get_dashboard_counts_by_queries():
 
     try:
         result = (
-            supabase.table('Online_Order')
+            _reads.table('Online_Order')
             .select('OrderID', count='exact')
             .eq('OrderType', 'Reservation')
             .eq('Status', 'Paid')
@@ -181,7 +236,7 @@ def _get_dashboard_counts_by_queries():
 
     try:
         result = (
-            supabase.table('Online_Order')
+            _reads.table('Online_Order')
             .select('OrderID', count='exact')
             .eq('OrderType', 'Reservation')
             .eq('Status', 'Paid')
@@ -195,7 +250,7 @@ def _get_dashboard_counts_by_queries():
     # Supplier applications waiting for review (Task 46). Its own try, like every count.
     try:
         result = (
-            supabase.table('Supplier_Application')
+            _reads.table('Supplier_Application')
             .select('ApplicationID', count='exact')
             .eq('Status', 'Pending')
             .execute()
@@ -207,7 +262,7 @@ def _get_dashboard_counts_by_queries():
     # Online bookings waiting for confirmation (Task 44): Pending with no employee.
     try:
         result = (
-            supabase.table('Appointment')
+            _reads.table('Appointment')
             .select('AppointmentID', count='exact')
             .eq('Status', 'Pending')
             .is_('Employee_EmployeeID', 'null')
@@ -219,7 +274,7 @@ def _get_dashboard_counts_by_queries():
 
     # Employee Portal (Task 50). Every count has its own try, like every count.
     try:
-        result = supabase.table('Leave_Request').select('LeaveID', count='exact').execute()
+        result = _reads.table('Leave_Request').select('LeaveID', count='exact').execute()
         counts['employee_leave'] = result.count or 0
     except Exception as e:
         counts['employee_leave'] = _count_failed('employee_leave', e)
@@ -227,7 +282,7 @@ def _get_dashboard_counts_by_queries():
     try:
         today = _today().isoformat()
         rows = (
-            supabase.table('Leave_Request')
+            _reads.table('Leave_Request')
             .select('Employee_EmployeeID')
             .in_('Status', ['Applied', 'Approved'])
             .lte('StartDate', today)
@@ -239,14 +294,14 @@ def _get_dashboard_counts_by_queries():
         counts['employee_on_leave_today'] = _count_failed('employee_on_leave_today', e)
 
     try:
-        result = supabase.table('Attendance').select('AttendanceID', count='exact').execute()
+        result = _reads.table('Attendance').select('AttendanceID', count='exact').execute()
         counts['attendance'] = result.count or 0
     except Exception as e:
         counts['attendance'] = _count_failed('attendance', e)
 
     try:
         result = (
-            supabase.table('Attendance')
+            _reads.table('Attendance')
             .select('AttendanceID', count='exact')
             .is_('ClockOut', 'null')
             .execute()
@@ -355,7 +410,7 @@ def _lookup(table, key_column, columns, ids):
     for chunk in _chunks(ids):
         try:
             result = (
-                supabase.table(table)
+                _reads.table(table)
                 .select(columns)
                 .in_(key_column, chunk)
                 .execute()
@@ -400,7 +455,7 @@ def _get_appointment_summary(today, window_start, window_end):
     summary = _empty_appointment_summary()
     try:
         rows = _fetch_all(lambda: (
-            supabase.table('Appointment')
+            _reads.table('Appointment')
             .select('AppointmentID, Appointment_Date, Status')
             .order('AppointmentID')
         ))
@@ -424,7 +479,7 @@ def _get_appointment_summary(today, window_start, window_end):
 def _get_bikes_available_count():
     try:
         result = (
-            supabase.table('New_MotorBike')
+            _reads.table('New_MotorBike')
             .select('NB_ID', count='exact')
             .eq('Status', 'Available')
             .limit(1)
@@ -442,7 +497,7 @@ def _get_payments_this_month(today):
     month_end = date(next_year, next_month, 1)
     try:
         rows = _fetch_all(lambda: (
-            supabase.table('Payment')
+            _reads.table('Payment')
             .select('PaymentID, AmountPaid')
             .gte('PaymentDate', month_start.isoformat())
             .lt('PaymentDate', month_end.isoformat())
@@ -465,7 +520,7 @@ def _get_sales_rows(window_start, window_end):
     """Sales dated inside the chart window (motorcycle and spare part sales)."""
     try:
         return _fetch_all(lambda: (
-            supabase.table('Sale')
+            _reads.table('Sale')
             .select('SaleID, SaleDate, TotalAmount, SaleType')
             .gte('SaleDate', window_start.isoformat())
             .lt('SaleDate', window_end.isoformat())
@@ -481,7 +536,7 @@ def _get_parts_usage(completed_in_window):
     for chunk in _chunks(completed_in_window.keys()):
         try:
             result = (
-                supabase.table('Appointment_Stock')
+                _reads.table('Appointment_Stock')
                 .select('Appointment_AppointmentID, Stock_Stock_ID, Quantity')
                 .in_('Appointment_AppointmentID', chunk)
                 .execute()
@@ -561,7 +616,7 @@ def _get_online_parts_by_month(index, window_start, window_end):
     """
     try:
         orders = _fetch_all(lambda: (
-            supabase.table('Online_Order')
+            _reads.table('Online_Order')
             .select('OrderID, PaidAt, TotalAmount')
             .eq('OrderType', 'Parts')
             .in_('Status', ONLINE_PARTS_SOLD_STATUSES)
@@ -595,7 +650,7 @@ def _fetch_upcoming_appointments(today):
     """Rows for the next TABLE_LIMIT open appointments from today onwards (no links: worker safe)."""
     try:
         result = (
-            supabase.table('Appointment')
+            _reads.table('Appointment')
             .select('AppointmentID, Appointment_Date, Appointment_time, '
                     'AppointmentType, Status, Customer_bike_BikeID, Employee_EmployeeID')
             .gte('Appointment_Date', today.isoformat())
@@ -659,7 +714,7 @@ def _fetch_open_purchase_orders():
     try:
         # Postgres sorts NULLs last on ascending order by default.
         result = (
-            supabase.table('PurchaseOrder')
+            _reads.table('PurchaseOrder')
             .select('PurchaseOrderID, ExpectedDate, Status, Supplier_SupplierID, SupplierStage')
             .in_('Status', OPEN_PO_STATUSES)
             .order('ExpectedDate')
@@ -707,7 +762,7 @@ def _fetch_low_stock():
     """
     try:
         result = (
-            supabase.table('Stock')
+            _reads.table('Stock')
             .select('Stock_ID, Spare_Parts_SP_id, Brand_Brand_ID, Size, QOH',
                     count='exact')
             .lte('QOH', LOW_STOCK_THRESHOLD)
@@ -753,7 +808,7 @@ def _fetch_recent_payments():
     """The latest TABLE_LIMIT payments, newest first (no links: worker safe)."""
     try:
         result = (
-            supabase.table('Payment')
+            _reads.table('Payment')
             .select('PaymentID, PaymentDate, AmountPaid, PaymentType, '
                     'Sale_SaleID, Appointment_AppointmentID, Online_Order_OrderID')
             .order('PaymentDate', desc=True)
