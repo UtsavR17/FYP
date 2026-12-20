@@ -2,11 +2,12 @@ import logging
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 from flask import render_template, session, url_for
 from app.dashboard import bp
-from app.auth.decorators import login_required
+from app.auth.decorators import apply_user_token, login_required
 from app.supabase_client import supabase
 
 
@@ -369,17 +370,21 @@ def _welcome_name():
 
 # -- Data helpers --------------------------------------------------------------
 
+def _empty_appointment_summary():
+    return {
+        'today_count': 0,
+        'status_counts': {s: 0 for s in APPOINTMENT_STATUSES},
+        'completed_in_window': {},   # AppointmentID -> date
+    }
+
+
 def _get_appointment_summary(today, window_start, window_end):
     """
     One paged query over Appointment (id, date, status) feeds three widgets:
     today's appointment KPI, the status donut, and the list of Completed
     appointments inside the chart window (used for parts sales).
     """
-    summary = {
-        'today_count': 0,
-        'status_counts': {s: 0 for s in APPOINTMENT_STATUSES},
-        'completed_in_window': {},   # AppointmentID -> date
-    }
+    summary = _empty_appointment_summary()
     try:
         rows = _fetch_all(lambda: (
             supabase.table('Appointment')
@@ -443,27 +448,10 @@ def _get_chart_months(today):
     ]
 
 
-def _get_sales_series(months, window_start, window_end, completed_in_window):
-    """
-    Monthly motorcycle sales and parts sales (MUR) for the line chart.
-
-    Motorcycle sales: SUM(Sale.TotalAmount) of SaleType 'Motorcycle' by month of SaleDate.
-    Spare-part sales (SaleType 'Spare Part') are added to the parts series instead.
-    Parts sales: there is no parts-sales table, so this is the value of
-    spare parts used in Completed appointments:
-    SUM(Appointment_Stock.Quantity * Stock.S_Price) by month of
-    Appointment_Date. Note: S_Price is the CURRENT selling price; the
-    schema keeps no price snapshot per appointment.
-    Plus online parts orders (Task 42): SUM(Online_Order.TotalAmount) for
-    OrderType 'Parts' in a paid status, by the Mauritius month of PaidAt.
-    Reservations are not added here: their Sale is in the motorcycle series.
-    """
-    index = {ym: i for i, ym in enumerate(months)}
-    motorcycle = [0.0] * len(months)
-    parts = [0.0] * len(months)
-
+def _get_sales_rows(window_start, window_end):
+    """Sales dated inside the chart window (motorcycle and spare part sales)."""
     try:
-        sales = _fetch_all(lambda: (
+        return _fetch_all(lambda: (
             supabase.table('Sale')
             .select('SaleID, SaleDate, TotalAmount, SaleType')
             .gte('SaleDate', window_start.isoformat())
@@ -471,18 +459,11 @@ def _get_sales_series(months, window_start, window_end, completed_in_window):
             .order('SaleID')
         ))
     except Exception:
-        sales = []
+        return []
 
-    for sale in sales:
-        sale_date = _parse_date(sale.get('SaleDate'))
-        slot = index.get((sale_date.year, sale_date.month)) if sale_date else None
-        if slot is None:
-            continue
-        if sale.get('SaleType') == 'Spare Part':
-            parts[slot] += _to_float(sale.get('TotalAmount'))
-        else:
-            motorcycle[slot] += _to_float(sale.get('TotalAmount'))
 
+def _get_parts_usage(completed_in_window):
+    """Spare parts used in the given Completed appointments, and the price of each stock item."""
     usage = []
     for chunk in _chunks(completed_in_window.keys()):
         try:
@@ -500,6 +481,24 @@ def _get_sales_series(months, window_start, window_end, completed_in_window):
         'Stock', 'Stock_ID', 'Stock_ID, S_Price',
         (u.get('Stock_Stock_ID') for u in usage),
     )
+    return usage, prices
+
+
+def _combine_sales_series(months, sales, usage, prices, completed_in_window, online_parts):
+    """Monthly motorcycle and parts totals from the rows read by the three helpers above."""
+    index = {ym: i for i, ym in enumerate(months)}
+    motorcycle = [0.0] * len(months)
+    parts = [0.0] * len(months)
+
+    for sale in sales:
+        sale_date = _parse_date(sale.get('SaleDate'))
+        slot = index.get((sale_date.year, sale_date.month)) if sale_date else None
+        if slot is None:
+            continue
+        if sale.get('SaleType') == 'Spare Part':
+            parts[slot] += _to_float(sale.get('TotalAmount'))
+        else:
+            motorcycle[slot] += _to_float(sale.get('TotalAmount'))
 
     for u in usage:
         appt_date = completed_in_window.get(u.get('Appointment_AppointmentID'))
@@ -509,10 +508,36 @@ def _get_sales_series(months, window_start, window_end, completed_in_window):
         price = _to_float(prices.get(u.get('Stock_Stock_ID'), {}).get('S_Price'))
         parts[slot] += _to_float(u.get('Quantity')) * price
 
-    for month_index, amount in _get_online_parts_by_month(index, window_start, window_end):
+    for month_index, amount in online_parts:
         parts[month_index] += amount
 
     return [round(v, 2) for v in motorcycle], [round(v, 2) for v in parts]
+
+
+def _get_sales_series(months, window_start, window_end, completed_in_window):
+    """
+    Monthly motorcycle sales and parts sales (MUR) for the line chart.
+
+    Motorcycle sales: SUM(Sale.TotalAmount) of SaleType 'Motorcycle' by month of SaleDate.
+    Spare-part sales (SaleType 'Spare Part') are added to the parts series instead.
+    Parts sales: there is no parts-sales table, so this is the value of
+    spare parts used in Completed appointments:
+    SUM(Appointment_Stock.Quantity * Stock.S_Price) by month of
+    Appointment_Date. Note: S_Price is the CURRENT selling price; the
+    schema keeps no price snapshot per appointment.
+    Plus online parts orders (Task 42): SUM(Online_Order.TotalAmount) for
+    OrderType 'Parts' in a paid status, by the Mauritius month of PaidAt.
+    Reservations are not added here: their Sale is in the motorcycle series.
+
+    The dashboard runs the three reads in parallel (Task 64); this sequential version gives
+    the same result.
+    """
+    index = {ym: i for i, ym in enumerate(months)}
+    usage, prices = _get_parts_usage(completed_in_window)
+    return _combine_sales_series(
+        months, _get_sales_rows(window_start, window_end), usage, prices, completed_in_window,
+        _get_online_parts_by_month(index, window_start, window_end),
+    )
 
 
 def _get_online_parts_by_month(index, window_start, window_end):
@@ -553,8 +578,8 @@ def _get_month_labels(months):
     return labels
 
 
-def _get_upcoming_appointments(today):
-    """Next TABLE_LIMIT open appointments from today onwards."""
+def _fetch_upcoming_appointments(today):
+    """Rows for the next TABLE_LIMIT open appointments from today onwards (no links: worker safe)."""
     try:
         result = (
             supabase.table('Appointment')
@@ -570,7 +595,7 @@ def _get_upcoming_appointments(today):
         )
         rows = result.data or []
     except Exception:
-        return []
+        return [], {}, {}
 
     bikes = _lookup(
         'Customer_bike', 'BikeID',
@@ -581,7 +606,12 @@ def _get_upcoming_appointments(today):
         'Customer', 'CustomerID', 'CustomerID, FirstName, LastName',
         (b.get('Customer_CustomerID') for b in bikes.values()),
     )
+    return rows, bikes, customers
 
+
+def _build_upcoming_appointments(fetched, today):
+    """Table rows (with links) for the upcoming appointments read by the worker."""
+    rows, bikes, customers = fetched
     items = []
     for r in rows:
         appt_date = _parse_date(r.get('Appointment_Date'))
@@ -611,8 +641,8 @@ def _get_upcoming_appointments(today):
     return items
 
 
-def _get_open_purchase_orders(today):
-    """Pending / Partially Received POs, soonest expected first (nulls last)."""
+def _fetch_open_purchase_orders():
+    """Rows for the Pending / Partially Received POs, soonest expected first (nulls last)."""
     try:
         # Postgres sorts NULLs last on ascending order by default.
         result = (
@@ -626,13 +656,18 @@ def _get_open_purchase_orders(today):
         )
         rows = result.data or []
     except Exception:
-        return []
+        return [], {}
 
     suppliers = _lookup(
         'Supplier', 'SupplierID', 'SupplierID, SupplierName',
         (r.get('Supplier_SupplierID') for r in rows),
     )
+    return rows, suppliers
 
+
+def _build_open_purchase_orders(fetched, today):
+    """Table rows (with links) for the open purchase orders read by the worker."""
+    rows, suppliers = fetched
     items = []
     for r in rows:
         expected = _parse_date(r.get('ExpectedDate'))
@@ -650,12 +685,12 @@ def _get_open_purchase_orders(today):
     return items
 
 
-def _get_low_stock():
+def _fetch_low_stock():
     """
     Lowest-QOH stock rows at or below LOW_STOCK_THRESHOLD.
     count='exact' returns the full low-stock total for the KPI card in
     the same request as the top rows for the table.
-    Returns (total_count, items).
+    Returns (total_count, rows, parts, brands).
     """
     try:
         result = (
@@ -671,7 +706,7 @@ def _get_low_stock():
         rows = result.data or []
         total = result.count or 0
     except Exception:
-        return 0, []
+        return 0, [], {}, {}
 
     parts = _lookup(
         'Spare_Parts', 'SP_id', 'SP_id, SP_name',
@@ -681,7 +716,12 @@ def _get_low_stock():
         'Brand', 'Brand_ID', 'Brand_ID, Brand_Name',
         (r.get('Brand_Brand_ID') for r in rows),
     )
+    return total, rows, parts, brands
 
+
+def _build_low_stock(fetched):
+    """(total_count, table rows with links) from what the worker read."""
+    total, rows, parts, brands = fetched
     items = []
     for r in rows:
         qoh = int(_to_float(r.get('QOH')))
@@ -696,8 +736,8 @@ def _get_low_stock():
     return total, items
 
 
-def _get_recent_payments(today):
-    """Latest TABLE_LIMIT payments, newest first."""
+def _fetch_recent_payments():
+    """The latest TABLE_LIMIT payments, newest first (no links: worker safe)."""
     try:
         result = (
             supabase.table('Payment')
@@ -708,10 +748,13 @@ def _get_recent_payments(today):
             .limit(TABLE_LIMIT)
             .execute()
         )
-        rows = result.data or []
+        return result.data or []
     except Exception:
         return []
 
+
+def _build_recent_payments(rows, today):
+    """Table rows (with links) for the latest payments read by the worker."""
     items = []
     for r in rows:
         sale_id = r.get('Sale_SaleID')
@@ -740,6 +783,36 @@ def _get_recent_payments(today):
             'url': link,
         })
     return items
+
+
+# -- Parallel reads (Task 64, fix 3) ---------------------------------------------
+
+MAX_WORKERS = 6
+
+
+def _run_parallel(jobs, access_token):
+    """
+    Run independent reads in a small thread pool and return their results in the order of
+    `jobs` ([(name, callable, default)]), whatever order they finish in.
+
+    Threads have no Flask request context, so the caller passes everything in. The access token
+    is put on the shared client here, in the request thread, before any worker starts (the same
+    token login_required already set; no worker reads the session). A job that raises does not
+    stop the others: its result is its default and the error is logged with the job name.
+    """
+    apply_user_token(supabase, access_token)
+
+    def guarded(name, job, default):
+        try:
+            return job()
+        except Exception as e:
+            log.warning('Dashboard read "%s" failed (%s).', name, type(e).__name__)
+            return default
+
+    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(jobs)) or 1,
+                            thread_name_prefix='dashboard') as pool:
+        futures = [pool.submit(guarded, name, job, default) for name, job, default in jobs]
+        return [f.result() for f in futures]
 
 
 def _online_order_pills(counts):
@@ -872,17 +945,35 @@ def _build_module_groups(counts):
 def index():
     today = _today()
     months = _get_chart_months(today)
+    index_of = {ym: i for i, ym in enumerate(months)}
     window_start = date(months[0][0], months[0][1], 1)
     end_year, end_month = _shift_month(today.year, today.month, 1)
     window_end = date(end_year, end_month, 1)
 
-    counts = _get_dashboard_counts()
-    appt_summary = _get_appointment_summary(today, window_start, window_end)
-    motorcycle_sales, parts_sales = _get_sales_series(
-        months, window_start, window_end, appt_summary['completed_in_window']
-    )
-    low_stock_total, low_stock_items = _get_low_stock()
-    payments_month = _get_payments_this_month(today)
+    def appointments_and_parts_usage():
+        summary = _get_appointment_summary(today, window_start, window_end)
+        return summary, _get_parts_usage(summary['completed_in_window'])
+
+    # Independent reads, run in parallel (Task 64, fix 3). The workers get every value they need
+    # here, including the access token; they never touch session, request or url_for.
+    (counts, (appt_summary, (usage, prices)), sales_rows, online_parts, low_stock_fetched,
+     payments_month, bikes_available, upcoming_fetched, open_po_fetched,
+     recent_payment_rows) = _run_parallel([
+        ('counts',          _get_dashboard_counts,            {}),
+        ('appointments',    appointments_and_parts_usage,     (_empty_appointment_summary(), ([], {}))),
+        ('sales',           lambda: _get_sales_rows(window_start, window_end), []),
+        ('online parts',    lambda: _get_online_parts_by_month(index_of, window_start, window_end), []),
+        ('low stock',       _fetch_low_stock,                 (0, [], {}, {})),
+        ('payments',        lambda: _get_payments_this_month(today), 0.0),
+        ('bikes available', _get_bikes_available_count,       0),
+        ('upcoming',        lambda: _fetch_upcoming_appointments(today), ([], {}, {})),
+        ('open orders',     _fetch_open_purchase_orders,      ([], {})),
+        ('recent payments', _fetch_recent_payments,           []),
+    ], session.get('access_token'))
+
+    motorcycle_sales, parts_sales = _combine_sales_series(
+        months, sales_rows, usage, prices, appt_summary['completed_in_window'], online_parts)
+    low_stock_total, low_stock_items = _build_low_stock(low_stock_fetched)
 
     kpis = [
         {
@@ -893,7 +984,7 @@ def index():
         },
         {
             'label': 'Bikes available',
-            'value': _get_bikes_available_count(),
+            'value': bikes_available,
             'icon':  'fa-motorcycle',
             'url':   url_for('new_motorbike.index'),
         },
@@ -931,11 +1022,11 @@ def index():
         kpis=kpis,
         chart_data=chart_data,
         status_total=sum(status_counts),
-        upcoming=_get_upcoming_appointments(today),
-        open_pos=_get_open_purchase_orders(today),
+        upcoming=_build_upcoming_appointments(upcoming_fetched, today),
+        open_pos=_build_open_purchase_orders(open_po_fetched, today),
         low_stock=low_stock_items,
         low_stock_threshold=LOW_STOCK_THRESHOLD,
-        recent_payments=_get_recent_payments(today),
+        recent_payments=_build_recent_payments(recent_payment_rows, today),
         module_groups=module_groups,
         module_total=sum(len(g['tiles']) for g in module_groups),
     )
