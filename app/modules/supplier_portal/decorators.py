@@ -22,6 +22,7 @@ from supabase.lib.client_options import ClientOptions
 # Only the URL and anon key constants are imported: never the shared client
 from app.supabase_client import SUPABASE_ANON_KEY, SUPABASE_URL
 from app.utils.flash_messages import flash_error, flash_warning
+from app.utils.read_retry import install_read_retry
 
 
 SUPPLIER_SESSION_KEYS = (
@@ -42,12 +43,13 @@ def new_anon_client() -> Client:
     A fresh, unauthenticated client using the same URL and anon key as the
     admin client. auto_refresh_token is off so no background Timer thread is
     started (it would rotate the refresh token behind the session's back).
+    Reads are retried once after a dropped connection (Task 65); writes never are.
     """
-    return create_client(
+    return install_read_retry(create_client(
         SUPABASE_URL,
         SUPABASE_ANON_KEY,
         options=ClientOptions(auto_refresh_token=False, persist_session=False),
-    )
+    ))
 
 
 def clear_supplier_session():
