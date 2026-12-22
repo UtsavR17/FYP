@@ -962,7 +962,7 @@ class SecurityTests(PortalBase):
             name = rule.endpoint.split('.', 1)[1]
             if name in ('login', 'password'):
                 self.assertEqual(rule.methods - {'HEAD', 'OPTIONS'}, {'GET', 'POST'}, name)
-            elif name in ('dashboard', 'attendance', 'pay', 'leave', 'jobs'):
+            elif name in ('dashboard', 'attendance', 'pay', 'leave', 'jobs', 'deliveries'):
                 self.assertEqual(rule.methods - {'HEAD', 'OPTIONS'}, {'GET'}, name)
             else:
                 self.assertEqual(rule.methods - {'OPTIONS'}, {'POST'}, name)

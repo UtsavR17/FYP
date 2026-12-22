@@ -3,9 +3,10 @@ In-memory fake of the Supabase backend as seen by the Employee Portal (Task 50).
 
 Every call to `new_client()` stands in for `new_anon_client()`: a fresh anon client. The
 backend keeps Auth users, issued tokens, and per-employee view rows (my_employee_profile,
-my_attendance, my_pay_summary, my_leave_requests, my_jobs, available_appointments), and
+my_attendance, my_pay_summary, my_leave_requests, my_jobs, available_appointments,
+delivery_orders), and
 implements the portal functions (clock_in, clock_out, apply_for_leave, cancel_my_leave,
-claim_appointment, release_appointment) with their error codes.
+claim_appointment, release_appointment, mark_order_delivered) with their error codes.
 
 Like the real database, a client can read only the views and only after postgrest.auth()
 with a valid token; any base table raises a permission error. Every call is recorded in
@@ -28,7 +29,7 @@ from fake_supabase import FakeSupabase
 MU = timezone(timedelta(hours=4))
 
 VIEWS = ('my_employee_profile', 'my_attendance', 'my_pay_summary', 'my_leave_requests',
-         'my_jobs', 'available_appointments')
+         'my_jobs', 'available_appointments', 'delivery_orders')
 
 
 class FakeAPIError(Exception):
@@ -175,10 +176,24 @@ class PortalBackend:
             jobs.remove(match[0])
             return True
 
+        def mark_order_delivered(db, params):
+            raise_code('mark_order_delivered')
+            if 'mark_order_delivered' in backend.rpc_results:
+                return backend.rpc_results['mark_order_delivered']
+            role = (db.tables['my_employee_profile'] or [{}])[0].get('role_name') or ''
+            if role.strip().lower() != 'delivery':
+                raise FakeAPIError('NOT_DELIVERY_STAFF')
+            orders = db.tables['delivery_orders']
+            match = [o for o in orders if o['order_id'] == params['p_order_id']]
+            if not match:
+                raise FakeAPIError('NOT_OUT_FOR_DELIVERY')
+            orders.remove(match[0])
+            return True
+
         db.rpc_handlers.update({
             'clock_in': clock_in, 'clock_out': clock_out, 'apply_for_leave': apply_for_leave,
             'cancel_my_leave': cancel_my_leave, 'claim_appointment': claim_appointment,
-            'release_appointment': release_appointment,
+            'release_appointment': release_appointment, 'mark_order_delivered': mark_order_delivered,
         })
 
 
