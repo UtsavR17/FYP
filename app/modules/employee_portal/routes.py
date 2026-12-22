@@ -19,8 +19,10 @@ from app.modules.employee_portal import services as svc
 from app.modules.employee_portal.decorators import (
     NOT_LINKED_MSG,
     clear_employee_session,
+    delivery_required,
     employee_login_required,
     get_employee_client,
+    is_delivery_staff,
     is_mechanic,
     load_profile,
     mechanic_required,
@@ -42,6 +44,7 @@ def portal_helpers():
         'ep_money': svc.format_money,
         'ep_hours': svc.format_hours,
         'ep_is_mechanic': is_mechanic(),
+        'ep_is_delivery': is_delivery_staff(),
     }
 
 
@@ -412,6 +415,43 @@ def release_job(appointment_id):
     else:
         flash_warning(svc.RELEASE_REFUSED_MSG)
     return redirect(url_for('employee_portal.jobs'))
+
+
+# =============================================================================
+# DELIVERIES (delivery staff only, Task 66)
+# =============================================================================
+
+@bp.route('/deliveries')
+@employee_login_required
+@delivery_required
+def deliveries():
+    client = get_employee_client()
+    orders, failed = [], False
+    try:
+        orders = [svc.shape_delivery(r) for r in svc.get_deliveries(client)]
+    except Exception:
+        failed = True
+        flash_error('The deliveries could not be loaded. Please refresh the page.')
+    return render_template('employee_portal/deliveries.html', orders=orders, failed=failed)
+
+
+@bp.route('/deliveries/<int:order_id>/delivered', methods=['POST'])
+@employee_login_required
+@delivery_required
+def mark_delivered(order_id):
+    client = get_employee_client()
+    try:
+        delivered = client.rpc('mark_order_delivered', {'p_order_id': order_id}).execute().data
+    except Exception as e:
+        message = svc.DELIVERY_MESSAGES.get(svc.error_code(e), svc.DELIVERY_UNKNOWN_MSG)
+        flash_warning(message.format(order=order_id))
+        return redirect(url_for('employee_portal.deliveries'))
+
+    if delivered is True:
+        flash_success(f'Order {order_id} was marked as delivered.')
+    else:
+        flash_warning(svc.DELIVERY_UNKNOWN_MSG.format(order=order_id))
+    return redirect(url_for('employee_portal.deliveries'))
 
 
 # =============================================================================

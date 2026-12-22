@@ -2,10 +2,11 @@
 Employee Portal data helpers (Task 50).
 
 Every helper takes the per-request employee client as its first argument.
-The portal reads only the my_* views and available_appointments (own data,
-explicit columns, never select *) and changes data only through the portal
-functions (clock_in, clock_out, apply_for_leave, cancel_my_leave,
-claim_appointment, release_appointment). Base tables are never queried.
+The portal reads only the my_* views, available_appointments and
+delivery_orders (explicit columns, never select *) and changes data only
+through the portal functions (clock_in, clock_out, apply_for_leave,
+cancel_my_leave, claim_appointment, release_appointment,
+mark_order_delivered). Base tables are never queried.
 """
 from datetime import date, datetime, timedelta, timezone
 
@@ -19,6 +20,10 @@ LEAVE_COLUMNS = 'leave_id, leave_type, start_date, end_date, days, reason, statu
 JOB_COLUMNS = (
     'appointment_id, appointment_date, appointment_time, appointment_type, status, '
     'bike_label, registration_number, customer_name, services'
+)
+DELIVERY_COLUMNS = (
+    'order_id, customer_name, delivery_street, delivery_town, delivery_post_code, '
+    'delivery_phone, estimated_date, items'
 )
 
 RECENT_SHIFTS = 30
@@ -46,6 +51,7 @@ ERROR_CODES = (
     'NOT_EMPLOYEE', 'ALREADY_CLOCKED_IN', 'NOT_CLOCKED_IN',
     'INVALID_TYPE', 'INVALID_DATES', 'TOO_LONG', 'DATE_IN_PAST', 'REASON_TOO_LONG', 'OVERLAP',
     'NOT_A_MECHANIC', 'NOT_AVAILABLE', 'ON_LEAVE', 'SLOT_CONFLICT',
+    'NOT_DELIVERY_STAFF', 'ORDER_NOT_FOUND', 'NOT_OUT_FOR_DELIVERY', 'ORDER_REFUNDED',
 )
 
 NOT_LINKED_MSG = 'This login is not linked to an employee account.'
@@ -75,6 +81,20 @@ CLAIM_MESSAGES = {
     'SLOT_CONFLICT':  'You already have a job at that time.',
 }
 RELEASE_REFUSED_MSG = 'This job can no longer be released online. Please contact your manager.'
+
+# Errors of mark_order_delivered (Task 66); {order} is the order number
+DELIVERY_MESSAGES = {
+    'NOT_EMPLOYEE':         NOT_LINKED_MSG,
+    'NOT_DELIVERY_STAFF':   'Only delivery staff can mark orders as delivered.',
+    'ORDER_NOT_FOUND':      'Order {order} was not found.',
+    'NOT_OUT_FOR_DELIVERY': 'Order {order} was already marked as delivered or its status has changed. '
+                            'Nothing was changed.',
+    'ORDER_REFUNDED':       'Order {order} was fully refunded. Do not hand over the goods: '
+                            'bring them back to the shop.',
+}
+# No clear answer from the database: the change may or may not have been saved
+DELIVERY_UNKNOWN_MSG = ('Order {order} could not be confirmed as delivered. '
+                        'If it is still in the list, please try again.')
 
 
 # =============================================================================
@@ -244,6 +264,14 @@ def get_available_jobs(client):
     ).data or []
 
 
+def get_deliveries(client):
+    """Every order out for delivery, oldest order first (empty for other roles)."""
+    return (
+        client.table('delivery_orders').select(DELIVERY_COLUMNS)
+        .order('order_id').execute()
+    ).data or []
+
+
 # =============================================================================
 # SHAPING
 # =============================================================================
@@ -345,6 +373,20 @@ def split_jobs(rows, today, now=None):
     past = [j for j in shaped if (parse_date(j.get('appointment_date')) or today) < today]
     past.sort(key=lambda j: (str(j.get('appointment_date')), str(j.get('appointment_time'))), reverse=True)
     return upcoming, past
+
+
+def shape_delivery(row):
+    """Address on one line, a dialable phone link and the expected date."""
+    phone = (row.get('delivery_phone') or '').strip()
+    parts = (row.get('delivery_street'), row.get('delivery_town'), row.get('delivery_post_code'))
+    return dict(
+        row,
+        _customer=row.get('customer_name') or 'Name not available',
+        _address=', '.join(p.strip() for p in parts if p and p.strip()),
+        _phone=phone,
+        _tel=''.join(c for c in phone if c.isdigit() or c == '+'),
+        _expected=format_date(row.get('estimated_date')),
+    )
 
 
 def employee_name(profile):
