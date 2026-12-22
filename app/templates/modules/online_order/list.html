@@ -42,7 +42,7 @@
             <select id="oo-status-filter" name="status" class="form-select form-select-sm">
                 <option value="">All statuses</option>
                 {% for s in statuses %}
-                <option value="{{ s }}" {% if s == status_filter %}selected{% endif %}>{{ s }}</option>
+                <option value="{{ s }}" {% if s == status_filter %}selected{% endif %}>{{ 'Completed (or Delivered)' if s == 'Completed' else s }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -66,6 +66,12 @@
             {% endif %}
         </div>
     </form>
+
+    {% if flow_hint %}
+    <p class="form-text text-muted mt-0 mb-3">
+        <i class="fa-solid fa-circle-info me-1"></i>{{ flow_hint }}
+    </p>
+    {% endif %}
 
     {% if search_query %}
         {{ info_alert('Showing results for: <strong>' ~ search_query ~ '</strong>') }}
@@ -105,7 +111,7 @@
                 {% endif %}
             </td>
             <td>
-                <span class="po-status-badge oo-status-{{ row._status_css }}">{{ row.Status }}</span>
+                <span class="po-status-badge oo-status-{{ row._status_css }}">{{ row._status_label }}</span>
                 {# Payment status (Fix Phase 7, ISS-23): display only #}
                 <div class="small text-muted mt-1">
                     Payment: {{ 'Not paid' if row.Status == 'Pending Payment' or (row.Status == 'Cancelled' and not row.PaidAt) else 'Paid' }}

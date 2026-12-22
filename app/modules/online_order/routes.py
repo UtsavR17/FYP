@@ -7,7 +7,9 @@ them. There are no create, edit or delete routes, and audit columns are never
 selected or shown.
 
 Two order types share the table:
-- Parts: spare parts with items, delivered or picked up (Task 40 workflow).
+- Parts: spare parts with items, delivered or picked up (Task 40 workflow). Since Task 66 the
+  database moves pickup orders and smaller deliveries on by itself when they are paid (see
+  auto_flow.py); the buttons here still work for every order.
 - Reservation: a 10% online deposit for one motorbike. The database creates a
   Sale (no employee) and a Deposit payment when Stripe confirms; the customer
   pays the balance and collects the bike at the dealership.
@@ -15,7 +17,7 @@ Two order types share the table:
 from datetime import date, datetime, timedelta, timezone
 
 from flask import render_template, request, redirect, url_for
-from app.modules.online_order import bp
+from app.modules.online_order import auto_flow, bp
 from app.auth.decorators import login_required
 from app.supabase_client import supabase
 from app.utils.pagination import paginate
@@ -92,6 +94,7 @@ ACTION_LABELS = {
     STATUS_DELIVERY:   ('Mark Out for Delivery', 'fa-truck'),
     STATUS_COMPLETED:  ('Mark Completed', 'fa-circle-check'),
 }
+DELIVERED_ACTION_LABEL = ('Mark Delivered', 'fa-circle-check')
 RESERVATION_COMPLETE_LABEL = ('Mark Collected (Completed)', 'fa-motorcycle')
 
 # A Pending Payment order older than this has an expired Stripe session (30 min),
@@ -175,6 +178,13 @@ def reservation_transition_error(status, new_status, balance_due):
         return 'The customer has not paid the deposit yet, so this reservation cannot change status.'
     return (f'A bike reservation cannot be marked "{new_status}". '
             'It can only be marked Completed once the customer has paid the balance and collected the motorcycle.')
+
+
+def action_label(target, order):
+    """(text, icon) of the button that moves this order to `target`."""
+    if target == STATUS_COMPLETED and auto_flow.is_home_delivery(order):
+        return DELIVERED_ACTION_LABEL
+    return ACTION_LABELS[target]
 
 
 def transition_error(status, fulfilment, new_status, order_type=TYPE_PARTS, balance_due=None):
@@ -472,6 +482,7 @@ def index():
         r['_customer'] = customers.get(r.get('Customer_CustomerID'))
         r['_customer_name'] = _full_name(r['_customer'])
         r['_status_css'] = STATUS_CSS.get(r.get('Status'), 'pending')
+        r['_status_label'] = auto_flow.status_label(r)
 
     if search_query:
         order_id = parse_order_query(search_query)
@@ -490,6 +501,7 @@ def index():
         fulfilments=FULFILMENTS,
         order_types=[(t, TYPE_LABELS[t]) for t in ORDER_TYPES],
         check_stripe_tooltip=CHECK_STRIPE_TOOLTIP,
+        flow_hint=auto_flow.list_hint(auto_flow.auto_delivery_limit(supabase)),
     )
 
 
@@ -542,6 +554,8 @@ def view(order_id):
     total = float(order.get('TotalAmount') or 0)
     items_sum = lines_total(items)
     next_statuses = allowed_next_statuses(status, fulfilment)
+    cancellable = can_cancel(status)
+    has_actions = bool(next_statuses or cancellable)
 
     return render_template(
         'modules/online_order/view.html',
@@ -560,10 +574,13 @@ def view(order_id):
         stripe_intent=stripe_intent_for(order, payments),
         paid_at=to_mauritius_time(order.get('PaidAt')),
         status_css=STATUS_CSS.get(status, 'pending'),
+        status_label=auto_flow.status_label(order),
         check_stripe=order['_check_stripe'],
         check_stripe_tooltip=CHECK_STRIPE_TOOLTIP,
-        next_actions=[(s, *ACTION_LABELS[s]) for s in next_statuses],
-        can_cancel=can_cancel(status),
+        next_actions=[(s, *action_label(s, order)) for s in next_statuses],
+        can_cancel=cancellable,
+        workflow_hint=(auto_flow.workflow_hint(order, auto_flow.auto_delivery_limit(supabase))
+                       if has_actions else None),
         cancel_restores_stock=status in CANCEL_WITH_RPC,
     )
 
@@ -605,6 +622,7 @@ def _render_reservation(order_id, order, customer):
         stripe_intent=stripe_intent_for(order, sale_payments),
         paid_at=to_mauritius_time(order.get('PaidAt')),
         status_css=STATUS_CSS.get(status, 'pending'),
+        status_label=status,
         check_stripe=order['_check_stripe'],
         check_stripe_tooltip=CHECK_STRIPE_TOOLTIP,
         next_actions=[],
@@ -665,7 +683,8 @@ def change_status(order_id):
     if updated.data and order_type == TYPE_RESERVATION:
         flash_success(f'{typed_id("order", order_id)} is completed: the motorcycle was collected.')
     elif updated.data:
-        flash_success(f'{typed_id("order", order_id)} is now "{new_status}".')
+        label = auto_flow.status_label(dict(order, Status=new_status))
+        flash_success(f'{typed_id("order", order_id)} is now "{label}".')
     else:
         flash_error(ORDER_CHANGED_MSG)
     return redirect(_view_url(order_id))
