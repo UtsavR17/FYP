@@ -42,6 +42,12 @@
                            href="{{ url_for('employee_portal.jobs') }}">Jobs</a>
                     </li>
                     {% endif %}
+                    {% if ep_is_delivery %}
+                    <li class="nav-item">
+                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.deliveries' %}active{% endif %}"
+                           href="{{ url_for('employee_portal.deliveries') }}">Deliveries</a>
+                    </li>
+                    {% endif %}
                     <li class="nav-item">
                         <a class="nav-link sp-nav-link {% if ep == 'employee_portal.password' %}active{% endif %}"
                            href="{{ url_for('employee_portal.password') }}">Password</a>

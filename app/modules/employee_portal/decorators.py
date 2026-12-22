@@ -40,6 +40,11 @@ PROFILE_COLUMNS = (
 NOT_LINKED_MSG = 'This login is not linked to an employee account.'
 EXPIRED_MSG = 'Your employee session has expired. Please sign in again.'
 NOT_MECHANIC_MSG = 'The Jobs page is only available to staff who take appointments.'
+NOT_DELIVERY_MSG = 'The Deliveries page is only available to delivery staff.'
+
+# Task 66: the delivery role is recognised by its name, exactly as the database
+# function is_delivery_employee() does it (spaces around it and capitals ignored)
+DELIVERY_ROLE = 'delivery'
 
 
 class EmployeeSessionError(Exception):
@@ -175,6 +180,27 @@ def mechanic_required(f):
     def decorated_function(*args, **kwargs):
         if not is_mechanic():
             flash_error(NOT_MECHANIC_MSG)
+            return redirect(url_for('employee_portal.dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def is_delivery_staff():
+    """True when the logged-in employee has the delivery role (Task 66)."""
+    profile = g.get('employee_profile') or {}
+    return (profile.get('role_name') or '').strip().lower() == DELIVERY_ROLE
+
+
+def delivery_required(f):
+    """
+    Server-side gate for the Deliveries page and its action. Use below
+    @employee_login_required. Other roles are sent back to the dashboard.
+    The database checks the role again in the view and in the function.
+    """
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not is_delivery_staff():
+            flash_error(NOT_DELIVERY_MSG)
             return redirect(url_for('employee_portal.dashboard'))
         return f(*args, **kwargs)
     return decorated_function

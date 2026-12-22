@@ -1,0 +1,65 @@
+{% extends 'employee_portal/base.html' %}
+{# employee_portal/deliveries.html: orders out for delivery (Task 66). Delivery staff only, made for a phone. #}
+
+{% block title %}Deliveries{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">
+            Deliveries
+            {% if orders %}<span class="record-count-badge">{{ orders|length }}</span>{% endif %}
+        </h2>
+        <p class="page-header-subtitle">Orders out for delivery, oldest first. Press Delivered when the customer has the goods.</p>
+    </div>
+</div>
+
+{% if orders %}
+<ul class="ep-deliveries">
+    {% for order in orders %}
+    <li class="admin-card ep-delivery">
+        <div class="ep-delivery-info">
+            <h3 class="ep-delivery-title">Order {{ order.order_id | display_id }}</h3>
+            <p class="ep-delivery-customer">{{ order._customer }}</p>
+            <p class="ep-delivery-line">
+                <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                <span>{{ order._address or 'No address given' }}</span>
+            </p>
+            <p class="ep-delivery-line">
+                <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                {% if order._tel %}
+                <a class="ep-delivery-phone" href="tel:{{ order._tel }}">{{ order._phone }}</a>
+                {% else %}
+                <span>{{ order._phone or 'No phone given' }}</span>
+                {% endif %}
+            </p>
+            {% if order['items'] %}
+            <p class="ep-delivery-line">
+                <i class="fa-solid fa-box" aria-hidden="true"></i>
+                <span>{{ order['items'] }}</span>
+            </p>
+            {% endif %}
+            {% if order._expected %}
+            <p class="ep-muted mb-0">Expected {{ order._expected }}</p>
+            {% endif %}
+        </div>
+        <form method="POST" class="ep-delivery-action"
+              action="{{ url_for('employee_portal.mark_delivered', order_id=order.order_id) }}"
+              data-ep-once data-ep-confirm="Mark order {{ order.order_id | display_id }} for {{ order._customer }} as delivered? This cannot be undone here.">
+            <button type="submit" class="btn btn-accent"
+                    aria-label="Mark order {{ order.order_id | display_id }} as delivered">
+                <i class="fa-solid fa-check me-2" aria-hidden="true"></i>Delivered
+            </button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% elif not failed %}
+<div class="admin-card">
+    <div class="ep-empty">
+        <i class="fa-solid fa-truck" aria-hidden="true"></i>
+        <p class="mb-0">There are no orders out for delivery right now.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

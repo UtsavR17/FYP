@@ -3298,6 +3298,70 @@ label.form-label {
     }
 }
 
+/* Deliveries (Task 66): one card per order, the button full width on a phone */
+.ep-deliveries {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.ep-delivery {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.ep-delivery-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ep-delivery-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+}
+
+.ep-delivery-customer {
+    margin-bottom: 8px;
+}
+
+.ep-delivery-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.ep-delivery-line i {
+    width: 16px;
+    flex-shrink: 0;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.ep-delivery-action {
+    flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+    .ep-delivery {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .ep-delivery-phone {
+        padding: 8px 0;
+    }
+
+    .ep-delivery-action .btn {
+        width: 100%;
+        min-height: 48px;
+    }
+}
+
 
 /* ===========================================================================
    EMPLOYEE PORTAL ADMIN (Task 50)
