@@ -122,13 +122,7 @@
     </div>
     <p class="form-text text-muted mb-0 mt-2">
         <i class="fa-solid fa-circle-info me-1"></i>
-        {% if order.Status == 'Pending Payment' %}
-            The customer has not completed payment yet. Unpaid orders are also cancelled automatically when the payment page expires.
-        {% elif order.FulfilmentMethod == 'Pickup' %}
-            Workflow: Paid, Processing, Ready for Pickup, Completed.
-        {% else %}
-            Workflow: Paid, Processing, Out for Delivery, Completed.
-        {% endif %}
+        {{ workflow_hint }}
     </p>
 </div>
 {% endif %}
@@ -145,7 +139,7 @@
                     <div class="mb-3">
                         <label class="form-label readonly-label">Status</label>
                         <div class="readonly-value">
-                            <span class="po-status-badge oo-status-{{ status_css }}">{{ order.Status }}</span>
+                            <span class="po-status-badge oo-status-{{ status_css }}">{{ status_label }}</span>
                             {% if is_reservation and overdue %}<span class="oo-overdue-badge">Overdue</span>{% endif %}
                             {% if check_stripe %}
                             <span class="oo-check-stripe" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"
