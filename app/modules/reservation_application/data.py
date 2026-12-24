@@ -1,5 +1,6 @@
 """
-Reads of motorbike reservation applications (Task 69), shared by the review pages and the sale form.
+Reads of motorbike reservation applications (Task 69), shared by the review pages, the sale form and
+the motorbike edit form.
 
 Always through the staff function list_reservation_applications(), never the table: an application
 whose deadline has passed can still be stored as Pending or Approved, and only the function gives
@@ -17,6 +18,8 @@ STATUSES = [STATUS_PENDING, STATUS_APPROVED, STATUS_PAID, STATUS_REJECTED, STATU
 
 # The motorbike is held for the applicant while the application is in one of these.
 HOLDING_STATUSES = (STATUS_PENDING, STATUS_APPROVED)
+BIKE_HELD_MSG = ('This motorbike is held for reservation application {application}. '
+                 'It cannot be sold unless that application is rejected or expires.')
 
 
 def fetch_applications(client):

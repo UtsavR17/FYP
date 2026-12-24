@@ -9,6 +9,7 @@ from app.utils.validators import (
 )
 from app.utils.text import norm
 from app.utils.ids import parse_id_query
+from app.modules.reservation_application.data import BIKE_HELD_MSG, held_bikes
 
 
 # ---------Predefined option lists -0------------------------------------
@@ -35,6 +36,9 @@ VALID_FUEL_TYPES     = [v for v, _ in FUEL_TYPE_OPTIONS]
 VALID_TRANSMISSIONS  = [v for v, _ in TRANSMISSION_OPTIONS]
 VALID_STATUSES       = [v for v, _ in STATUS_OPTIONS]
 
+HELD_CHECK_FAILED_MSG = ('Could not check whether this motorbike is held for a reservation application. '
+                         'Nothing was saved; please try again.')
+
 
 # -------Helpers -----------------------------------------------
 
@@ -53,6 +57,20 @@ def _has_application(nb_id):
         ).data)
     except Exception:
         return False
+
+
+def _sold_by_hand_error(nb_id, old_status, new_status):
+    """
+    Field error when this edit would mark a held motorbike as Sold, otherwise None. A bike that is
+    already Sold can still be edited. A failed check refuses the save.
+    """
+    if new_status != 'Sold' or old_status == 'Sold':
+        return None
+    try:
+        application_id = held_bikes(supabase).get(nb_id)
+    except Exception:
+        return HELD_CHECK_FAILED_MSG
+    return BIKE_HELD_MSG.format(application=application_id) if application_id else None
 
 
 def _validate_year(raw_value):
@@ -377,6 +395,11 @@ def edit(nb_id):
     if request.method == 'POST':
         form_data = request.form.to_dict()
         errors, parsed = _validate_form(form_data)
+
+        if not errors:
+            held_error = _sold_by_hand_error(nb_id, record.get('Status'), parsed['Status'])
+            if held_error:
+                errors['Status'] = held_error
 
         if not errors:
             try:
