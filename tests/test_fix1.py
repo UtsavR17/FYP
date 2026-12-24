@@ -512,9 +512,25 @@ class F1SaleForm(Fix1Base):
     def test_no_salesperson_role(self):
         self.db.tables['Role'] = [{'Role_ID': 2, 'Role_Name': 'Mechanic'}]
         _, page = self.get(url('sale.create'))
-        self.assertIn('Create a role named Salesperson and assign it to employees.', page)
+        self.assertIn('Create a role named Sales or Salesperson and assign it to employees.', page)
         sel = page.split('id="Employee_EmployeeID"')[1].split('</select>')[0]
         self.assertEqual(re.findall(r'<option\s+value="(\d+)"', sel), [])
+
+    def test_sales_role_is_offered_too(self):
+        # Task 70: the Employee Portal role is named Sales; similar names do not count.
+        for role, offered in (('Sales', True), (' SALES ', True), ('Sales Manager', False), ('Presales', False)):
+            self.db.tables['Role'] = [{'Role_ID': 1, 'Role_Name': 'Salesperson'}, {'Role_ID': 2, 'Role_Name': role}]
+            _, page = self.get(url('sale.create'))
+            sel = page.split('id="Employee_EmployeeID"')[1].split('</select>')[0]
+            self.assertIn('Sam Seller', sel)
+            self.assertEqual('Max Wrench' in sel, offered, role)
+        self.db.tables['Role'] = [{'Role_ID': 2, 'Role_Name': 'Sales'}]
+        r, _, _ = self.post(url('sale.create'), {
+            'SaleType': 'Motorcycle',
+            'Customer_CustomerID': '1', 'New_MotorBike_NB_ID': '12', 'Employee_EmployeeID': '2',
+            'SaleDate': TODAY, 'TotalAmount': '1200'})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.rows('Sale')[-1]['Employee_EmployeeID'], 2)
 
     def test_create_refuses_non_salesperson(self):
         r, page, _ = self.post(url('sale.create'), {

@@ -91,7 +91,7 @@ WHERE schemaname = 'public'
   AND tablename IN ('Customer', 'New_MotorBike', 'Sale', 'Sale_Item', 'Payment', 'Stock', 'Attendance')
 ORDER BY 1, 2;
 
--- A7. Sales roles today, and their employees. The Admin sale form offers only the role
+-- A7. Sales roles today, and their employees. The Admin sale form offers the roles "Sales" and
 --     "Salesperson"; the portal opens the sales pages only to the role "Sales".
 SELECT r."Role_Name", COUNT(e."EmployeeID") AS employees, COUNT(e."AuthUserID") AS with_login
 FROM public."Role" r
