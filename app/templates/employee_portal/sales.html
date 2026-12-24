@@ -1,0 +1,61 @@
+{% extends 'employee_portal/base.html' %}
+{# employee_portal/sales.html: the employee's own sales of one area, by payment status (Task 70). #}
+
+{% block title %}{{ info.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">{{ info.title }}</h2>
+        <p class="page-header-subtitle">{{ info.subtitle }}, newest first</p>
+    </div>
+    <a class="btn btn-accent ep-sale-new" href="{{ url_for('employee_portal.new_sale', area=area) }}">
+        <i class="fa-solid fa-plus me-2" aria-hidden="true"></i>{{ info.new }}
+    </a>
+</div>
+
+<nav class="nav nav-tabs ep-sale-tabs" aria-label="Payment status">
+    {% for slug, label in tabs %}
+    <a class="nav-link {% if slug == tab %}active{% endif %}" {% if slug == tab %}aria-current="page"{% endif %}
+       href="{{ url_for('employee_portal.sales', area=area, tab=slug) }}">{{ label }}</a>
+    {% endfor %}
+</nav>
+
+{% if sales %}
+<ul class="ep-deliveries">
+    {% for sale in sales %}
+    <li class="admin-card ep-delivery">
+        <div class="ep-delivery-info">
+            <h3 class="ep-delivery-title">Sale {{ sale.sale_id | display_id }}</h3>
+            <p class="ep-delivery-customer">{{ sale.customer_name or 'Name not available' }}</p>
+            <p class="ep-delivery-line">
+                <i class="fa-solid {{ info.icon }}" aria-hidden="true"></i><span>{{ sale.description }}</span>
+            </p>
+            <p class="ep-delivery-line">
+                <i class="fa-solid fa-coins" aria-hidden="true"></i>
+                <span>Total {{ sale._total }}{% if sale._open %}, <strong>{{ sale._balance }} left to pay</strong>{% endif %}</span>
+            </p>
+            <p class="ep-muted mb-0">{{ sale._date }}</p>
+        </div>
+        <div class="ep-delivery-action">
+            <a class="btn {{ 'btn-accent' if sale._open else 'btn-outline-secondary' }}"
+               href="{{ url_for('employee_portal.sale_view', sale_id=sale.sale_id) }}"
+               aria-label="{{ 'Open and pay' if sale._open else 'Open' }} sale {{ sale.sale_id | display_id }}">
+                {{ 'Open and pay' if sale._open else 'Open' }}
+            </a>
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% if sales | length >= shown %}
+<p class="ep-muted">Only the newest {{ shown }} sales are shown. Ask an admin for older ones.</p>
+{% endif %}
+{% elif not failed %}
+<div class="admin-card">
+    <div class="ep-empty">
+        <i class="fa-solid {{ info.icon }}" aria-hidden="true"></i>
+        <p class="mb-0">You have no {{ tab_label | lower }} sales here.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

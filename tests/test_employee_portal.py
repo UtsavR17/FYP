@@ -960,9 +960,10 @@ class SecurityTests(PortalBase):
             if not rule.endpoint.startswith('employee_portal.'):
                 continue
             name = rule.endpoint.split('.', 1)[1]
-            if name in ('login', 'password'):
+            if name in ('login', 'password', 'new_sale'):
                 self.assertEqual(rule.methods - {'HEAD', 'OPTIONS'}, {'GET', 'POST'}, name)
-            elif name in ('dashboard', 'attendance', 'pay', 'leave', 'jobs', 'deliveries'):
+            elif name in ('dashboard', 'attendance', 'pay', 'leave', 'jobs', 'deliveries', 'sales', 'sale_view',
+                          'sale_payments', 'sale_customers'):
                 self.assertEqual(rule.methods - {'HEAD', 'OPTIONS'}, {'GET'}, name)
             else:
                 self.assertEqual(rule.methods - {'OPTIONS'}, {'POST'}, name)

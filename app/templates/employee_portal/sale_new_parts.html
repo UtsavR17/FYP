@@ -1,0 +1,57 @@
+{% extends 'employee_portal/base.html' %}
+{# employee_portal/sale_new_parts.html: record a counter sale of spare parts (Task 70). #}
+{% from 'employee_portal/_customer_picker.html' import customer_picker, customer_modal with context %}
+
+{% block title %}{{ info.new }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">{{ info.new }}</h2>
+        <p class="page-header-subtitle">Prices are set by the shop. The payment comes after saving.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('employee_portal.sales', area=area) }}">
+        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>Back to {{ info.title }}
+    </a>
+</div>
+
+{% if items %}
+<div class="admin-card ep-sale-form">
+    <form method="POST" action="{{ url_for('employee_portal.new_sale', area=area) }}" novalidate
+          data-ep-once data-ep-confirm="Save this sale? Only an admin can change it afterwards.">
+        {{ customer_picker(form, errors.customer) }}
+
+        <fieldset id="partLines" data-max-lines="{{ max_lines }}">
+            <legend class="form-label">Spare parts <span class="required-star" aria-hidden="true">*</span></legend>
+            {% if errors.item %}<div class="alert alert-danger py-2" role="alert">{{ errors.item }}</div>{% endif %}
+            <div id="partRows"></div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="addPart">
+                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add another part
+            </button>
+        </fieldset>
+        <input type="hidden" id="items_json" name="items_json" value="{{ form.get('items_json', '') }}">
+
+        <p class="ep-sale-total">Total <strong id="partsTotal" aria-live="polite">Rs. 0.00</strong></p>
+        <p class="ep-form-hint">The stock goes down when the first payment is recorded.</p>
+
+        <button type="submit" class="btn btn-accent w-100">
+            <i class="fa-solid fa-check me-2" aria-hidden="true"></i>Save Sale
+        </button>
+    </form>
+</div>
+<script type="application/json" id="partsData">{{ items | tojson }}</script>
+{{ customer_modal() }}
+{% elif not failed %}
+<div class="admin-card">
+    <div class="ep-empty">
+        <i class="fa-solid {{ info.icon }}" aria-hidden="true"></i>
+        <p class="mb-0">There are no spare parts in stock right now.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/sale_form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/employee_sale_parts.js') }}"></script>
+{% endblock %}

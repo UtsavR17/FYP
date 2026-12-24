@@ -19,6 +19,7 @@ from supabase.lib.client_options import ClientOptions
 
 # Only the URL and anon key constants are imported: never the shared client
 from app.supabase_client import SUPABASE_ANON_KEY, SUPABASE_URL
+from app.modules.employee_portal.services import get_open_shift
 from app.utils.flash_messages import flash_error, flash_warning
 from app.utils.read_retry import install_read_retry
 
@@ -45,6 +46,12 @@ NOT_DELIVERY_MSG = 'The Deliveries page is only available to delivery staff.'
 # Task 66: the delivery role is recognised by its name, exactly as the database
 # function is_delivery_employee() does it (spaces around it and capitals ignored)
 DELIVERY_ROLE = 'delivery'
+
+# Task 70: the same for the sales role (database function is_sales_employee)
+SALES_ROLE = 'sales'
+NOT_SALES_MSG = 'The sales pages are only available to sales staff.'
+CLOCK_IN_FIRST_MSG = 'Clock in first. The sales pages work only while you are clocked in.'
+SHIFT_CHECK_FAILED_MSG = 'Could not check whether you are clocked in. Please try again.'
 
 
 class EmployeeSessionError(Exception):
@@ -201,6 +208,35 @@ def delivery_required(f):
     def decorated_function(*args, **kwargs):
         if not is_delivery_staff():
             flash_error(NOT_DELIVERY_MSG)
+            return redirect(url_for('employee_portal.dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def is_sales_staff():
+    """True when the logged-in employee has the sales role (Task 70)."""
+    profile = g.get('employee_profile') or {}
+    return (profile.get('role_name') or '').strip().lower() == SALES_ROLE
+
+
+def sales_required(f):
+    """
+    Server-side gate for the sales pages: the sales role AND an open shift. Use below
+    @employee_login_required. Everyone else is sent back to the dashboard. The database checks
+    both again in every sales view and function.
+    """
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not is_sales_staff():
+            flash_error(NOT_SALES_MSG)
+            return redirect(url_for('employee_portal.dashboard'))
+        try:
+            clocked_in = get_open_shift(get_employee_client()) is not None
+        except Exception:
+            flash_error(SHIFT_CHECK_FAILED_MSG)
+            return redirect(url_for('employee_portal.dashboard'))
+        if not clocked_in:
+            flash_warning(CLOCK_IN_FIRST_MSG)
             return redirect(url_for('employee_portal.dashboard'))
         return f(*args, **kwargs)
     return decorated_function

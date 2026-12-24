@@ -1,0 +1,82 @@
+{% extends 'employee_portal/base.html' %}
+{# employee_portal/sale_new_motorbikes.html: record a motorbike sale (Task 70). #}
+{% from 'employee_portal/_customer_picker.html' import customer_picker, customer_modal with context %}
+
+{% block title %}{{ info.new }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">{{ info.new }}</h2>
+        <p class="page-header-subtitle">The price is set by the shop. The payment comes after saving.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('employee_portal.sales', area=area) }}">
+        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>Back to {{ info.title }}
+    </a>
+</div>
+
+{% if items %}
+<div class="admin-card ep-sale-form">
+    <form method="POST" action="{{ url_for('employee_portal.new_sale', area=area) }}" novalidate
+          data-ep-once data-ep-confirm="Save this sale? The motorbike is marked as sold, and only an admin can change that.">
+        {{ customer_picker(form, errors.customer) }}
+
+        {% set picked = form.get('bike', '').split(':')[0] %}
+        <div class="mb-3">
+            <label for="bike" class="form-label">Motorbike <span class="required-star" aria-hidden="true">*</span></label>
+            <select class="form-select {% if errors.item %}is-invalid{% endif %}" id="bike" name="bike">
+                <option value="">- Select a motorbike -</option>
+                {% for bike in items %}
+                <option value="{{ bike._value }}" {% if picked == bike.bike_id | string %}selected{% endif %}
+                        data-price="{{ bike._price }}" data-vin="{{ bike.vin or 'Not recorded' }}"
+                        data-warranty="{{ bike.warranty_months or 0 }}">{{ bike.bike_id | display_id }} - {{ bike._label }} - {{ bike._price }}</option>
+                {% endfor %}
+            </select>
+            {% if errors.item %}<div class="invalid-feedback">{{ errors.item }}</div>{% endif %}
+            <div class="form-text text-muted">Sold motorbikes and those held for a reservation are not listed.</div>
+        </div>
+
+        <dl class="ep-sale-facts" id="bikeFacts" hidden>
+            <div><dt>VIN</dt><dd id="bikeVin"></dd></div>
+            <div><dt>Warranty</dt><dd id="bikeWarranty"></dd></div>
+            <div><dt>Price</dt><dd id="bikePrice"></dd></div>
+        </dl>
+
+        <button type="submit" class="btn btn-accent w-100">
+            <i class="fa-solid fa-check me-2" aria-hidden="true"></i>Save Sale
+        </button>
+    </form>
+</div>
+{{ customer_modal() }}
+{% elif not failed %}
+<div class="admin-card">
+    <div class="ep-empty">
+        <i class="fa-solid {{ info.icon }}" aria-hidden="true"></i>
+        <p class="mb-0">There are no motorbikes available for sale right now.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/sale_form.js') }}"></script>
+<script>
+/* Details of the chosen motorbike */
+document.addEventListener('DOMContentLoaded', function () {
+    var select = document.getElementById('bike');
+    var facts = document.getElementById('bikeFacts');
+    if (!select || !facts) return;
+    function show() {
+        var option = select.options[select.selectedIndex];
+        facts.hidden = !select.value;
+        if (!select.value) return;
+        document.getElementById('bikeVin').textContent = option.dataset.vin;
+        document.getElementById('bikeWarranty').textContent = option.dataset.warranty + ' months';
+        document.getElementById('bikePrice').textContent = option.dataset.price;
+    }
+    select.addEventListener('change', show);
+    window.addEventListener('pageshow', show);
+    show();
+});
+</script>
+{% endblock %}

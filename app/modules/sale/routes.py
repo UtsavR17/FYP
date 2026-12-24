@@ -23,10 +23,10 @@ from app.utils.customer_validation import validate_customer
 # Shown wherever a sale has no salesperson (online reservations have none).
 NO_EMPLOYEE_LABEL = 'Not assigned'
 
-# Only employees with this role are offered as the salesperson (DEC-13), compared trimmed
-# and case-insensitively.
-SALESPERSON_ROLE = 'Salesperson'
-NO_SALESPERSON_HELP = 'Create a role named Salesperson and assign it to employees.'
+# Only employees with one of these roles are offered as the salesperson (DEC-13), compared
+# trimmed and case-insensitively. Sales is the role of the Employee Portal sales pages (Task 70).
+SALESPERSON_ROLES = ('sales', 'salesperson')
+NO_SALESPERSON_HELP = 'Create a role named Sales or Salesperson and assign it to employees.'
 
 # A motorbike can be sold only while it is Available. Checked on Create and when Edit
 # changes the bike; the database (Sale_unique_bike) remains the final guard.
@@ -164,13 +164,13 @@ def _bike_option_label(b, model_lookup):
 
 def _salesperson_options(current_employee_id=None):
     """
-    (options, has_salespeople): employees whose role is SALESPERSON_ROLE. On Edit,
+    (options, has_salespeople): employees whose role is one of SALESPERSON_ROLES. On Edit,
     a saved employee who is not a salesperson is still listed, marked, so the
     sale can be saved unchanged.
     """
     try:
         roles = supabase.table('Role').select('Role_ID, Role_Name').execute().data or []
-        role_ids = [r['Role_ID'] for r in roles if norm(r.get('Role_Name')) == norm(SALESPERSON_ROLE)]
+        role_ids = [r['Role_ID'] for r in roles if norm(r.get('Role_Name')) in SALESPERSON_ROLES]
         employees = (
             supabase.table('Employee')
             .select('EmployeeID, FirstName, LastName, Role_Role_ID')

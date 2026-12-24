@@ -16,6 +16,21 @@
 {% set next_page = 'dashboard' %}
 {% include 'employee_portal/_clock_card.html' %}
 
+{% if ep_is_sales %}
+{% if open_shift %}
+<div class="ep-sale-buttons">
+    <a class="btn btn-accent" href="{{ url_for('employee_portal.sales', area='motorbikes') }}">
+        <i class="fa-solid fa-motorcycle me-2" aria-hidden="true"></i>Sales
+    </a>
+    <a class="btn btn-accent" href="{{ url_for('employee_portal.sales', area='parts') }}">
+        <i class="fa-solid fa-gears me-2" aria-hidden="true"></i>Spare Parts
+    </a>
+</div>
+{% else %}
+<p class="ep-muted">Clock in to open Sales and Spare Parts.</p>
+{% endif %}
+{% endif %}
+
 <div class="row g-3 mb-1">
     <div class="col-6 col-lg">
         <a class="sp-stat admin-card" href="{{ url_for('employee_portal.pay') }}">
