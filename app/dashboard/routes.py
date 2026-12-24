@@ -268,6 +268,27 @@ def _get_dashboard_counts_by_queries():
     return counts
 
 
+def _get_reservation_application_counts():
+    """
+    Reservation applications (Task 69): all of them, and those waiting for a decision. Read on
+    their own because the live dashboard_counts() function does not know them. An application
+    past its deadline can still be stored as Pending, so the deadline is checked too.
+    """
+    def count(key, narrow=lambda query: query):
+        try:
+            query = supabase.table('Reservation_Application').select('ApplicationID', count='exact')
+            return narrow(query).limit(1).execute().count or 0
+        except Exception as e:
+            return _count_failed(key, e)
+
+    now = datetime.now(timezone.utc).isoformat()
+    return {
+        'reservation_application': count('reservation_application'),
+        'reservation_application_pending': count(
+            'reservation_application_pending', lambda q: q.eq('Status', 'Pending').gt('DecideBy', now)),
+    }
+
+
 # -- Small helpers -------------------------------------------------------------
 
 def _today():
@@ -872,6 +893,12 @@ def _supplier_application_pills(counts):
     return [{'text': f'{n} pending', 'css': 'sa-tile-pill-pending'}] if n else []
 
 
+def _reservation_application_pills(counts):
+    """'N pending' pill on the Reservation Applications tile; left out when zero."""
+    n = counts.get('reservation_application_pending')
+    return [{'text': f'{n} pending', 'css': 'sa-tile-pill-pending'}] if n else []
+
+
 def _appointment_pills(counts):
     """'N to confirm' pill on the Appointments tile; left out when zero."""
     n = counts.get('appointment_to_confirm')
@@ -963,6 +990,9 @@ def _build_module_groups(counts):
                           'online_order.index',
                           'Process spare part orders and bike reservations placed online'),
                      pills=_online_order_pills(counts)),
+                dict(tile('reservation_application', 'Reservation Applications', 'fa-file-signature',
+                          'reservation_application.index', 'Approve or reject requests to reserve a motorbike'),
+                     pills=_reservation_application_pills(counts)),
             ],
         },
         {
@@ -997,7 +1027,7 @@ def index():
     # here, including the access token; they never touch session, request or url_for.
     (counts, (appt_summary, (usage, prices)), sales_rows, online_parts, low_stock_fetched,
      payments_month, bikes_available, upcoming_fetched, open_po_fetched,
-     recent_payment_rows) = _run_parallel([
+     recent_payment_rows, application_counts) = _run_parallel([
         ('counts',          _get_dashboard_counts,            {}),
         ('appointments',    appointments_and_parts_usage,     (_unavailable_appointment_summary(), ([], {}))),
         ('sales',           lambda: _get_sales_rows(window_start, window_end), []),
@@ -1008,6 +1038,7 @@ def index():
         ('upcoming',        lambda: _fetch_upcoming_appointments(today), (None, {}, {})),
         ('open orders',     _fetch_open_purchase_orders,      (None, {})),
         ('recent payments', _fetch_recent_payments,           None),
+        ('applications',    _get_reservation_application_counts, {}),
     ], session.get('access_token'))
 
     motorcycle_sales, parts_sales = _combine_sales_series(
@@ -1052,7 +1083,7 @@ def index():
         'statusCounts': status_counts,
     }
 
-    module_groups = _build_module_groups(counts)
+    module_groups = _build_module_groups({**counts, **application_counts})
 
     return render_template(
         'dashboard/index.html',

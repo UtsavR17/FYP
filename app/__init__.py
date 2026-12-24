@@ -108,6 +108,10 @@ def create_app():
     from app.modules.supplier_application import bp as supplier_application_bp
     app.register_blueprint(supplier_application_bp, url_prefix='/supplier-applications')
 
+    # Reservation Applications (Task 69): customers asking to reserve a motorbike
+    from app.modules.reservation_application import bp as reservation_application_bp
+    app.register_blueprint(reservation_application_bp, url_prefix='/reservation-applications')
+
     # Supplier Portal (Task 35): separate login and session keys from the Admin Panel
     from app.modules.supplier_portal import bp as supplier_portal_bp
     app.register_blueprint(supplier_portal_bp, url_prefix='/supplier-portal')

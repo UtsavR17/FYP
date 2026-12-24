@@ -9,7 +9,7 @@ from app.utils.validators import required_fields, is_positive_integer
 from datetime import date as date_type
 from app.utils.text import norm
 from app.utils.ids import parse_id_query
-from app.modules.payment.routes import PAYABLE_APPOINTMENT_STATUSES
+from app.modules.payment.routes import PAYABLE_APPOINTMENT_STATUSES, _is_online_payment
 
 
 # -- Predefined option lists -----------------------
@@ -823,6 +823,8 @@ def _render_view(appt_id, record, confirm_form=None, confirm_errors=None):
             .execute()
         )
         appt_payments = pay_result.data or []
+        for pay in appt_payments:
+            pay['_locked'] = _is_online_payment(pay)
     except Exception:
         pass
 

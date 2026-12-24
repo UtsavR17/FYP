@@ -12,12 +12,14 @@ Two order types share the table:
   auto_flow.py); the buttons here still work for every order.
 - Reservation: a 10% online deposit for one motorbike. The database creates a
   Sale (no employee) and a Deposit payment when Stripe confirms; the customer
-  pays the balance and collects the bike at the dealership.
+  pays the balance online or at the dealership, then chooses store pickup or free home
+  delivery. Completed means the bike was handed over, either way (Task 69).
 """
 from datetime import date, datetime, timedelta, timezone
 
 from flask import render_template, request, redirect, url_for
 from app.modules.online_order import auto_flow, bp
+from app.modules.online_order.refunds import REFUNDED, reservation_refunds
 from app.auth.decorators import login_required
 from app.supabase_client import supabase
 from app.utils.pagination import paginate
@@ -56,7 +58,7 @@ TRANSITIONS = {
     STATUS_DELIVERY:   [STATUS_COMPLETED],
 }
 
-# Reservations: the customer collects the bike once the balance is paid.
+# Reservations: the bike is handed over (collected or delivered) once the balance is paid.
 RESERVATION_TRANSITIONS = {
     STATUS_PAID: [STATUS_COMPLETED],
 }
@@ -95,7 +97,8 @@ ACTION_LABELS = {
     STATUS_COMPLETED:  ('Mark Completed', 'fa-circle-check'),
 }
 DELIVERED_ACTION_LABEL = ('Mark Delivered', 'fa-circle-check')
-RESERVATION_COMPLETE_LABEL = ('Mark Collected (Completed)', 'fa-motorcycle')
+RESERVATION_COLLECTED_LABEL = ('Mark Collected (Completed)', 'fa-motorcycle')
+RESERVATION_DELIVERED_LABEL = ('Mark Delivered (Completed)', 'fa-truck')
 
 # A Pending Payment order older than this has an expired Stripe session (30 min),
 # so a still-pending order may hide a payment the webhook never confirmed.
@@ -110,15 +113,16 @@ STRIPE_REFUND_MSG = (
     'Order cancelled and stock restored. If the customer was charged, '
     'refund the payment in the Stripe Dashboard.'
 )
-BALANCE_DUE_MSG = 'Record the remaining payment on the Sale first.'
+BALANCE_DUE_MSG = ('The balance must be paid first: the customer pays it online, or you record the '
+                   'payment on the Sale.')
 BALANCE_UNKNOWN_MSG = (
     'The balance due could not be worked out because the linked sale was not found. '
     'Check the Sale before completing this reservation.'
 )
-COLLECT_CONFIRM_TEXT = 'Confirm the customer has collected the motorcycle and the balance is paid.'
+HANDOVER_CONFIRM_TEXT = 'Confirm the motorcycle was {handover} and the balance is paid.'
 RESERVATION_CANCEL_WARNING = (
-    'This frees the motorcycle and deletes the sale and the online deposit record. '
-    'Refund the customer in the Stripe Dashboard.'
+    'This frees the motorcycle and deletes the sale. It does not refund the customer. '
+    'Refund every online payment below in the Stripe Dashboard after cancelling.'
 )
 
 # Explicit column lists (no audit columns, no select *).
@@ -177,7 +181,7 @@ def reservation_transition_error(status, new_status, balance_due):
     if status == STATUS_PENDING:
         return 'The customer has not paid the deposit yet, so this reservation cannot change status.'
     return (f'A bike reservation cannot be marked "{new_status}". '
-            'It can only be marked Completed once the customer has paid the balance and collected the motorcycle.')
+            'It can only be marked Completed once the balance is paid and the motorcycle was collected or delivered.')
 
 
 def action_label(target, order):
@@ -302,10 +306,12 @@ def reservation_rpc_error_message(error_text):
     """Map cancel_bike_reservation errors to friendly messages."""
     text = error_text or ''
     if 'SALE_HAS_PAYMENTS' in text:
-        return 'Other payments were recorded on this sale. Resolve them manually before cancelling.'
+        return ('Payments taken at the dealership (cash or card) are recorded on this sale. Nothing was '
+                'cancelled. Give that money back, delete those payments on the Payments page, then '
+                'cancel the reservation again.')
     if 'NOT_CANCELLABLE' in text:
         return ('This reservation can no longer be cancelled here. Only reservations awaiting '
-                'the deposit or paid (not yet collected) can be cancelled.')
+                'the deposit or paid (not yet handed over) can be cancelled.')
     if 'ORDER_NOT_FOUND' in text:
         return 'This reservation was not found. It may have been removed.'
     if 'NOT_STAFF' in text:
@@ -599,6 +605,12 @@ def _render_reservation(order_id, order, customer):
     balance = balance_due(sale.get('TotalAmount'), sale_payments) if sale else None
     next_statuses = allowed_next_statuses(status, order.get('FulfilmentMethod'), TYPE_RESERVATION)
     show_complete = STATUS_COMPLETED in next_statuses
+    delivery = auto_flow.is_home_delivery(order)
+    cancel_paid = status in RESERVATION_CANCEL_WITH_RPC
+    # Online payments to refund by hand: shown before cancelling, and again afterwards.
+    refunds = []
+    if cancel_paid or (status == STATUS_CANCELLED and order.get('StripePaymentIntentID')):
+        refunds = reservation_refunds(supabase, order_id)
 
     return render_template(
         'modules/online_order/view.html',
@@ -619,20 +631,26 @@ def _render_reservation(order_id, order, customer):
         missing_payment=(status in (STATUS_PAID, STATUS_COMPLETED) and not sale_error
                          and not sale_payments),
         refund_reminder=status == STATUS_CANCELLED and bool(order.get('StripePaymentIntentID')),
+        refunds=refunds,
+        refunds_open=refunds is None or any(r['state'] != REFUNDED for r in refunds),
+        refunds_total=sum(r['amount'] for r in refunds or []),
+        counter_payments=any(not p.get('StripePaymentIntentID') for p in sale_payments),
+        delivery=delivery,
         stripe_intent=stripe_intent_for(order, sale_payments),
         paid_at=to_mauritius_time(order.get('PaidAt')),
         status_css=STATUS_CSS.get(status, 'pending'),
-        status_label=status,
+        status_label=auto_flow.status_label(order),
         check_stripe=order['_check_stripe'],
         check_stripe_tooltip=CHECK_STRIPE_TOOLTIP,
         next_actions=[],
         show_complete=show_complete,
         can_complete=show_complete and balance is not None and balance <= 0.005,
-        complete_label=RESERVATION_COMPLETE_LABEL,
-        collect_confirm_text=COLLECT_CONFIRM_TEXT,
+        complete_label=RESERVATION_DELIVERED_LABEL if delivery else RESERVATION_COLLECTED_LABEL,
+        handover_confirm_text=HANDOVER_CONFIRM_TEXT.format(
+            handover='delivered to the customer' if delivery else 'collected by the customer'),
         balance_block_msg=BALANCE_DUE_MSG if balance is not None else BALANCE_UNKNOWN_MSG,
         can_cancel=can_cancel(status, TYPE_RESERVATION),
-        cancel_paid_reservation=status in RESERVATION_CANCEL_WITH_RPC,
+        cancel_paid_reservation=cancel_paid,
         reservation_cancel_warning=RESERVATION_CANCEL_WARNING,
     )
 
@@ -681,7 +699,8 @@ def change_status(order_id):
         return redirect(_view_url(order_id))
 
     if updated.data and order_type == TYPE_RESERVATION:
-        flash_success(f'{typed_id("order", order_id)} is completed: the motorcycle was collected.')
+        handover = 'delivered' if auto_flow.is_home_delivery(order) else 'collected'
+        flash_success(f'{typed_id("order", order_id)} is completed: the motorcycle was {handover}.')
     elif updated.data:
         label = auto_flow.status_label(dict(order, Status=new_status))
         flash_success(f'{typed_id("order", order_id)} is now "{label}".')
@@ -774,7 +793,8 @@ def _cancel_reservation(order_id, order, current, ref):
         return redirect(_view_url(order_id))
 
     if current in RESERVATION_CANCEL_WITH_RPC:
-        # Deletes the deposit payment and the sale, frees the bike and cancels, atomically.
+        # Deletes the sale, frees the bike and cancels, atomically. The payments to refund stay
+        # readable afterwards (reservation_refunds), so the view page lists them all.
         try:
             result = supabase.rpc('cancel_bike_reservation', {'p_order_id': order_id}).execute()
         except Exception as e:
@@ -783,16 +803,14 @@ def _cancel_reservation(order_id, order, current, ref):
         if result.data is False:
             flash_error(ORDER_CHANGED_MSG)
             return redirect(_view_url(order_id))
-        intent = order.get('StripePaymentIntentID')
-        where = f' (payment intent {intent})' if intent else ''
         flash_success(
-            f'{ref} was cancelled: the motorcycle is available again and the sale and online deposit '
-            f'were removed. Refund the deposit in the Stripe Dashboard{where}.'
+            f'{ref} was cancelled: the motorcycle is available again and the sale was removed. '
+            'Refund every online payment listed on this page in the Stripe Dashboard.'
         )
         return redirect(_view_url(order_id))
 
     flash_error(
         f'A reservation that is "{current}" cannot be cancelled here. Only reservations awaiting '
-        'the deposit or paid (not yet collected) can be cancelled.'
+        'the deposit or paid (not yet handed over) can be cancelled.'
     )
     return redirect(_view_url(order_id))

@@ -464,10 +464,16 @@
                         </span>
                     </td>
                     <td class="text-end">
+                        {% if pmt._locked %}
+                        <span class="sp-lock-hint" title="Recorded automatically by Stripe checkout">
+                            <i class="fa-solid fa-lock me-1"></i>Locked: online payment
+                        </span>
+                        {% else %}
                         <a href="{{ url_for('payment.edit', payment_id=pmt.PaymentID) }}"
                            class="btn btn-sm btn-outline-primary">
                             <i class="fa-solid fa-pen"></i>
                         </a>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

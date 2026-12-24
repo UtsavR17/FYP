@@ -42,8 +42,8 @@ def auto_delivery_limit(client):
 
 
 def is_home_delivery(order):
-    """A parts order delivered to the customer (reservations are always collected)."""
-    return order.get('OrderType') != 'Reservation' and order.get('FulfilmentMethod') == 'Delivery'
+    """An order delivered to the customer: parts, or since Task 68 a reserved motorbike."""
+    return order.get('FulfilmentMethod') == 'Delivery'
 
 
 def status_label(order):

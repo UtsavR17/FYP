@@ -4,6 +4,22 @@
 {% block title %}Online Order {{ order_ref }}{% endblock %}
 {% block page_title %}Online Order Detail{% endblock %}
 
+{# Every online payment of a reservation, with what is known about its refund. #}
+{% macro refund_list(refunds, stripe_intent) %}
+{% if refunds is none %}
+<p class="mb-0 mt-2">
+    The list of payments to refund could not be loaded. Reload this page before refunding: there may be more
+    than the deposit{% if stripe_intent %} (<code>{{ stripe_intent }}</code>){% endif %}.
+</p>
+{% else %}
+<ul class="oo-refund-list">
+    {% for r in refunds %}
+    <li class="oo-refund-row"><strong>{{ r.kind }}</strong>, Rs. {{ '{:,.2f}'.format(r.amount) }}: <code>{{ r.intent }}</code>. {{ r.state }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
 {% block content %}
 
 <div class="page-header">
@@ -46,7 +62,13 @@
     <div>
         {% if is_reservation %}
         <strong>This reservation was cancelled after the deposit was paid.</strong>
-        If not done yet, refund the deposit in the Stripe Dashboard: <code>{{ stripe_intent }}</code>
+        {% if refunds_open %}
+        Refund each payment in the Stripe Dashboard if that is not done yet{% if refunds %} (Rs. {{ '{:,.2f}'.format(refunds_total) }} in total){% endif %}.
+        Refunds of balance payments are not recorded here, so check those in Stripe.
+        {% else %}
+        The online payment has been refunded.
+        {% endif %}
+        {{ refund_list(refunds, stripe_intent) }}
         {% else %}
         <strong>This order was cancelled after payment.</strong>
         If not done yet, refund the payment in the Stripe Dashboard:
@@ -96,7 +118,7 @@
         {% if order.Status == 'Pending Payment' %}
             The customer has not paid the deposit yet. Unpaid reservations are also cancelled automatically when the payment page expires.
         {% else %}
-            Workflow: Paid (deposit received, motorbike held), then Completed once the balance is paid and the customer has collected the motorbike.
+            Workflow: Paid (deposit received, motorbike held), then Completed once the balance is paid and the motorbike was handed over: collected at the dealership or delivered.
         {% endif %}
     </p>
 </div>
@@ -153,7 +175,7 @@
                 <div class="col-sm-6">{{ readonly_field('Payment status', 'Not paid' if order_unpaid else 'Paid') }}</div>
                 <div class="col-sm-6">{{ readonly_field('Type', 'Bike reservation' if is_reservation else 'Parts') }}</div>
                 {% if is_reservation %}
-                <div class="col-sm-6">{{ readonly_field('Fulfilment', 'Collect from the dealership') }}</div>
+                <div class="col-sm-6">{{ readonly_field('Fulfilment', 'Home delivery' if delivery else 'Store pickup') }}</div>
                 <div class="col-sm-6">{{ readonly_field('Reserved until', order.ReservedUntil or 'Set when the deposit is paid') }}</div>
                 {% else %}
                 <div class="col-sm-6">{{ readonly_field('Fulfilment', 'Store pickup' if order.FulfilmentMethod == 'Pickup' else 'Home delivery') }}</div>
@@ -192,10 +214,6 @@
                 <div class="col-12">{{ readonly_field('Email', customer.Email if customer and customer.Email else '-') }}</div>
             </div>
 
-            {% if is_reservation %}
-            <p class="form-section-title mt-2">Collection</p>
-            <p class="mb-0"><i class="fa-solid fa-store me-2 text-secondary"></i>Collect from the dealership.</p>
-            {% else %}
             <p class="form-section-title mt-2">{{ 'Store Pickup' if order.FulfilmentMethod == 'Pickup' else 'Home Delivery' }}</p>
             {% if order.FulfilmentMethod == 'Pickup' %}
             <p class="mb-0"><i class="fa-solid fa-store me-2 text-secondary"></i>Collect from the dealership.</p>
@@ -208,6 +226,12 @@
                 <div class="col-sm-6">{{ readonly_field('Delivery Phone', order.DeliveryPhone or '-') }}</div>
             </div>
             {% endif %}
+            {% if is_reservation and order.Status in ['Pending Payment', 'Paid'] %}
+            <p class="form-text text-muted mb-0 mt-2">
+                <i class="fa-solid fa-circle-info me-1"></i>
+                {% if can_complete %}The customer can change pickup or delivery until the reservation is completed.
+                {% else %}The customer can choose free home delivery once the balance is paid.{% endif %}
+            </p>
             {% endif %}
         </div>
     </div>
@@ -257,7 +281,7 @@
     </p>
     {% elif not sale %}
     <p class="text-muted mb-0">
-        {% if order.Status == 'Cancelled' %}This reservation was cancelled; its sale and deposit record were removed.
+        {% if order.Status == 'Cancelled' %}This reservation was cancelled; it has no sale.
         {% else %}The sale is created automatically when Stripe confirms the deposit.{% endif %}
     </p>
     {% endif %}
@@ -360,8 +384,10 @@
     </div>
     {% elif not missing_payment %}
     <p class="text-muted mb-0">
-        {% if is_reservation %}
-        No payment on a sale yet. The online deposit is recorded automatically when Stripe confirms it; record the balance on the Sale through the Payments page.
+        {% if is_reservation and refund_reminder %}
+        The sale was removed. The online payments to refund are listed at the top of this page.
+        {% elif is_reservation %}
+        No payment on a sale yet. The online deposit is recorded automatically when Stripe confirms it; the customer pays the balance online, or you record it yourself: open the Sale and choose Record payment.
         {% else %}
         No payment yet. Online payments are recorded automatically when Stripe confirms them.
         {% endif %}
@@ -378,7 +404,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="modal-body-text mb-0">{{ collect_confirm_text }}</p>
+                <p class="modal-body-text mb-0">{{ handover_confirm_text }}</p>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
@@ -388,7 +414,7 @@
                     <input type="hidden" name="new_status" value="Completed">
                     <input type="hidden" name="expected_status" value="{{ order.Status }}">
                     <button type="submit" class="btn btn-accent">
-                        <i class="fa-solid fa-circle-check me-1"></i>Confirm Collected
+                        <i class="fa-solid fa-circle-check me-1"></i>{{ 'Confirm Delivered' if delivery else 'Confirm Collected' }}
                     </button>
                 </form>
             </div>
@@ -412,10 +438,16 @@
                 {% if is_reservation %}
                 {% if cancel_paid_reservation %}
                 <p class="modal-body-text"><strong>{{ reservation_cancel_warning }}</strong></p>
+                {% if counter_payments %}
+                <p class="modal-body-text">
+                    This sale has a cash or card payment taken at the dealership, so cancelling will be refused. Give that
+                    money back and delete the payment on the Payments page first.
+                </p>
+                {% endif %}
                 <p class="modal-body-text mb-0">
                     The motorbike becomes Available again. This <strong>cannot be undone</strong>.
-                    {% if stripe_intent %}Stripe payment intent: <code>{{ stripe_intent }}</code>{% endif %}
                 </p>
+                {{ refund_list(refunds, stripe_intent) }}
                 {% else %}
                 <p class="modal-body-text mb-0">
                     No stock or payment is affected. The customer has not paid the deposit, so no sale exists.
