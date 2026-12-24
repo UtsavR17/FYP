@@ -252,8 +252,38 @@ class PartsPayments(IntegrationBase):
         self.assertIn('the balance of this sale changed in the meantime. This sale is already fully paid.', page)
         self.assertNotIn('Could not update payment', page)
 
+    def test_appointment_paid_by_somebody_else_in_the_meantime(self):
+        """payment_appointment_limit trigger (Task 73): the same on an appointment, on create and edit."""
+        def refuse(action, detail):
+            self.db.raise_on[('Payment', action)] = APIError(
+                {'message': 'APPOINTMENT_OVERPAID', 'code': 'P0001', 'hint': None, 'details': detail})
+
+        for detail in ('Only Rs. 200.00 is left to pay on this appointment.',
+                       'This appointment is already fully paid.'):
+            refuse('insert', detail)
+            r, page, _ = self.pay_appt(102, 'Full Payment', 500)
+            self.assertEqual(r.status_code, 200)
+            self.assertIn('Nothing was saved: the balance of this appointment changed in the meantime. ' + detail
+                          + ' Check the payments of the appointment before trying again.', page)
+            for other in ('Could not record payment', 'APPOINTMENT_OVERPAID', 'conflicting payment record',
+                          'of this sale'):
+                self.assertNotIn(other, page)
+        self.assertEqual(self.payments(Appointment_AppointmentID=102), [])
+
+        self.add_payment(71, 'Deposit', 100, appt=102)
+        refuse('update', 'Only Rs. 120.00 is left to pay on this appointment.')
+        r, page, _ = self.post(url('payment.edit', payment_id=71), {
+            'Appointment_AppointmentID': '102', 'PaymentType': 'Deposit', 'AmountPaid': '150',
+            'PaymentDate': TODAY, 'PaymentMethod': 'Cash'})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('the balance of this appointment changed in the meantime. Only Rs. 120.00 is left to pay on '
+                      'this appointment. Check the payments of the appointment', page)
+        self.assertNotIn('Could not update payment', page)
+        self.assertEqual(self.payments(PaymentID=71)[0]['AmountPaid'], 100)
+
     def test_overpaid_refusal_is_the_whole_message(self):
         self.assertIsNone(pay._overpaid_refusal(Exception('x SALE_OVERPAID')))
+        self.assertIsNone(pay._overpaid_refusal(api_error('x APPOINTMENT_OVERPAID')))
         self.assertIsNone(pay._overpaid_refusal(api_error(SHORT)))
         self.assertEqual(pay._overpaid_refusal(api_error('SALE_OVERPAID')),
                          'Nothing was saved: the balance of this sale changed in the meantime. '
