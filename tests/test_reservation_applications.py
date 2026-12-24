@@ -7,6 +7,7 @@ Task 69: staff review motorbike reservation applications, and the screens that d
   Dashboard     count of Pending applications (own read: the live dashboard_counts() has no such key)
   Sale form     a bike held by a Pending or Approved application is not offered and is refused on the
                 server, on Create and on Edit; an unreadable list refuses the save
+  Motorbike     a held bike cannot be set to Sold on the New Motorbikes edit page
   Reservation   cancelling lists every online payment to refund; counter payments give a clear
                 message; pickup or the delivery address is shown; Completed still needs a zero balance
   Deletes       motorbike or customer with an application: a clear message, nothing deleted
@@ -374,6 +375,54 @@ class DashboardCount(AppBase):
         tile = self.tile()
         self.assertIn('unavailable', tile)
         self.assertNotIn('0 records', tile)
+
+
+class MotorbikeStatus(AppBase):
+    """New Motorbikes, Edit: a held motorbike cannot be set to Sold by hand."""
+    def edit(self, nb_id=12, **over):
+        data = {'Model_Model_No': '1', 'Color_Color': 'Black', 'Year': '2026', 'VIN': 'VIN-12', 'Price': '1200',
+                'Status': 'Sold', 'Warranty_Months': '12', 'EngineCC': '700', 'FuelType': 'Petrol',
+                'Transmission': 'Manual', 'FuelTankCapacity': '14'}
+        data.update(over)
+        return self.post(url('new_motorbike.edit', nb_id=nb_id), data)
+
+    def bike(self, nb_id=12):
+        return dict(self.rows('New_MotorBike', NB_ID=nb_id)[0])
+
+    def test_held_bike_cannot_be_set_to_sold(self):
+        for status in ('Pending', 'Approved'):
+            self.apps[:] = [application(5, status, bike_id=12)]
+            before = self.bike()
+            r, body, _ = self.edit(Price='999')
+            self.assertEqual(r.status_code, 200, status)
+            self.assertIn('held for reservation application 5', body)
+            self.assertEqual(self.bike(), before, 'nothing may be saved')
+
+    def test_bike_without_an_open_application_can_be_set_to_sold(self):
+        for apps in ([], [application(5, 'Rejected')], [application(5, 'Expired')], [application(5, 'Pending', bike_id=99)]):
+            self.apps[:] = apps
+            self.db.tables['New_MotorBike'][2]['Status'] = 'Available'
+            r, _, _ = self.edit()
+            self.assertEqual(r.status_code, 302)
+            self.assertEqual(self.bike()['Status'], 'Sold')
+
+    def test_other_details_of_a_held_bike_can_still_be_edited(self):
+        self.apps[:] = [application(5, 'Pending', bike_id=12)]
+        r, _, _ = self.edit(Status='Available', Price='1300')
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual((self.bike()['Status'], float(self.bike()['Price'])), ('Available', 1300.0))
+
+    def test_unreadable_applications_refuse_only_the_change_to_sold(self):
+        self.db.rpc_handlers['list_reservation_applications'] = raising('boom')
+        before = self.bike()
+        r, body, _ = self.edit()
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('Could not check whether this motorbike is held', body)
+        self.assertNotIn('boom', body)
+        self.assertEqual(self.bike(), before)
+        self.assertEqual(self.edit(Status='Available', Price='1300')[0].status_code, 302)
+        self.assertEqual(self.edit(10, VIN='VIN-SHINE-10', Price='1100')[0].status_code, 302)     # already Sold
+        self.assertEqual(float(self.bike(10)['Price']), 1100.0)
 
 
 class SaleForm(AppBase):

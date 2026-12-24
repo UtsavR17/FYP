@@ -83,6 +83,10 @@ MUTATIONS = {
     'pencil on online payments': (APPT_VIEW, "{% if pmt._locked %}", "{% if false %}"),
     'pencil on no payment': (APPT_VIEW, "{% if pmt._locked %}", "{% if true %}"),
     'customer with an application deleted': (ACCOUNTS, " or self.applications)", ")"),
+    'held bike set to Sold by hand': (BIKE, "                errors['Status'] = held_error\n", "                pass\n"),
+    'unreadable holds let a bike be set to Sold': (BIKE, "        return HELD_CHECK_FAILED_MSG\n", "        return None\n"),
+    'held check on every edit': (BIKE, "new_status != 'Sold' or old_status == 'Sold'", "False"),
+    'sold bike can no longer be edited': (BIKE, " or old_status == 'Sold':", ":"),
     'motorbike message lost': (BIKE, "if 'Reservation_Application' in error_msg or _has_application(nb_id):", "if False:"),
     'motorbike message only by constraint name': (BIKE, " or _has_application(nb_id):", ":"),
 }

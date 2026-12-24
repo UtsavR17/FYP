@@ -14,7 +14,7 @@ from app.utils.order_ref import format_order_ref
 from app.utils.ids import display_id, legacy_ref, parse_id_query, typed_id
 from app.utils.text import norm
 from app.modules.online_order.routes import today_mauritius
-from app.modules.reservation_application.data import held_bikes
+from app.modules.reservation_application.data import BIKE_HELD_MSG, held_bikes
 from app.modules.payment.routes import CENT, payment_summary, _is_online_payment
 from app.modules.stock.routes import is_unique_violation
 from app.utils.customer_validation import validate_customer
@@ -35,9 +35,6 @@ BIKE_ALREADY_SOLD_MSG = ('This motorbike is already linked to another sale. '
                          'Each bike can only be sold once.')
 BIKE_CHECK_FAILED_MSG = ('Could not check whether this motorbike is available. '
                          'Nothing was saved; please try again.')
-# A Pending or Approved reservation application (Task 68) holds an Available motorbike.
-BIKE_HELD_MSG = ('This motorbike is held for reservation application {application}. '
-                 'It cannot be sold unless that application is rejected or expires.')
 HELD_BIKES_FAILED_MSG = ('Could not check which motorbikes are held for a reservation application. '
                          'A held motorbike may be listed below; saving it will be refused.')
 SALE_ROLLED_BACK_MSG = ('The sale was not recorded because the motorbike could not be '
