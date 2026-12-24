@@ -44,12 +44,13 @@ class CustomerHistory:
     appointments: int = 0
     sales: int = 0
     online_orders: int = 0
+    applications: int = 0      # reservation applications (Task 68)
     unused_bike_ids: list = field(default_factory=list)   # bikes without appointments
     used_bike_ids: list = field(default_factory=list)     # bikes with at least one appointment
 
     @property
     def has_history(self):
-        return bool(self.appointments or self.sales or self.online_orders)
+        return bool(self.appointments or self.sales or self.online_orders or self.applications)
 
     def summary(self):
         """'2 appointments, 1 sale and 3 online orders' (only the non-zero parts)."""
@@ -57,6 +58,7 @@ class CustomerHistory:
             _count_label(self.appointments, 'appointment', 'appointments'),
             _count_label(self.sales, 'sale', 'sales'),
             _count_label(self.online_orders, 'online order', 'online orders'),
+            _count_label(self.applications, 'reservation application', 'reservation applications'),
         ]
         parts = [p for p in parts if p]
         if len(parts) <= 1:
@@ -73,8 +75,8 @@ def _count_label(n, singular, plural):
 def customer_history(customer_id):
     """
     Counts what refers to this customer: appointments (through their bikes), sales and online
-    orders, plus their garage bikes split into unused and used. Four queries in total, whatever
-    the number of bikes. Raises when a lookup fails, so callers never delete on a guess.
+    orders, reservation applications, plus their garage bikes split into unused and used. Five
+    queries in total, whatever the number of bikes. Raises when a lookup fails, so callers never delete on a guess.
     """
     bikes = (
         supabase.table('Customer_bike')
@@ -107,10 +109,18 @@ def customer_history(customer_id):
         .execute()
     ).data or []
 
+    applications = (
+        supabase.table('Reservation_Application')
+        .select('ApplicationID')
+        .eq('Customer_CustomerID', customer_id)
+        .execute()
+    ).data or []
+
     return CustomerHistory(
         appointments=len(appointments),
         sales=len(sales),
         online_orders=len(orders),
+        applications=len(applications),
         unused_bike_ids=[b for b in bike_ids if b not in used],
         used_bike_ids=[b for b in bike_ids if b in used],
     )

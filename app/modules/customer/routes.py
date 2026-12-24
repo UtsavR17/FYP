@@ -178,8 +178,8 @@ def edit(customer_id):
 @login_required
 def delete(customer_id):
     """
-    DEC-4 A: delete only a customer without history (no appointments, sales or online
-    orders). Their unused garage bikes go first, then the Customer row, then the online
+    DEC-4 A: delete only a customer without history (no appointments, sales, online orders
+    or reservation applications). Their unused garage bikes go first, then the Customer row, then the online
     login, unless it is a staff or supplier login. With history nothing is deleted and the
     admin is pointed to Deactivate online account instead.
     """

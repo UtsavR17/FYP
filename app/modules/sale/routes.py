@@ -14,6 +14,7 @@ from app.utils.order_ref import format_order_ref
 from app.utils.ids import display_id, legacy_ref, parse_id_query, typed_id
 from app.utils.text import norm
 from app.modules.online_order.routes import today_mauritius
+from app.modules.reservation_application.data import held_bikes
 from app.modules.payment.routes import CENT, payment_summary, _is_online_payment
 from app.modules.stock.routes import is_unique_violation
 from app.utils.customer_validation import validate_customer
@@ -34,6 +35,11 @@ BIKE_ALREADY_SOLD_MSG = ('This motorbike is already linked to another sale. '
                          'Each bike can only be sold once.')
 BIKE_CHECK_FAILED_MSG = ('Could not check whether this motorbike is available. '
                          'Nothing was saved; please try again.')
+# A Pending or Approved reservation application (Task 68) holds an Available motorbike.
+BIKE_HELD_MSG = ('This motorbike is held for reservation application {application}. '
+                 'It cannot be sold unless that application is rejected or expires.')
+HELD_BIKES_FAILED_MSG = ('Could not check which motorbikes are held for a reservation application. '
+                         'A held motorbike may be listed below; saving it will be refused.')
 SALE_ROLLED_BACK_MSG = ('The sale was not recorded because the motorbike could not be '
                         'marked as Sold. Please try again.')
 # Sale types. A Motorcycle sale has one motorbike; a Spare Part sale has Sale_Item lines and
@@ -223,7 +229,8 @@ def _get_form_options(current_nb_id=None, current_employee_id=None):
     Fetch dropdown options for the Sale Create and Edit forms. Customers are not
     loaded here: the form searches them (customer_search) instead.
 
-    bike_options:     (NB_ID, label) - Available bikes only on Create.
+    bike_options:     (NB_ID, label) - Available bikes only on Create, without those
+                      held for a reservation application.
                       On Edit, also includes the currently linked bike.
     employee_options: (EmployeeID, 'FirstName LastName') ordered by LastName.
 
@@ -258,6 +265,15 @@ def _get_form_options(current_nb_id=None, current_employee_id=None):
 
 
 
+    # Bikes held for a reservation application are left out. If that cannot be read the list
+    # is shown with a warning, and _bike_unavailable_error refuses the save.
+    held = {}
+    try:
+        held = held_bikes(supabase)
+    except Exception:
+        if request.method == 'GET':
+            flash_warning(HELD_BIKES_FAILED_MSG)
+
     # Fetch Available bikes
     bike_prices = {}
     try:
@@ -269,6 +285,8 @@ def _get_form_options(current_nb_id=None, current_employee_id=None):
             .execute()
         )
         for b in (available_bikes.data or []):
+            if b['NB_ID'] in held:
+                continue
             bike_options.append((b['NB_ID'], _bike_option_label(b, model_lookup)))
             bike_prices[b['NB_ID']] = float(b.get('Price') or 0)
     except Exception:
@@ -320,7 +338,8 @@ def _bike_unavailable_error(nb_id):
     """
     Field error when this motorbike cannot be sold now, or None when the sale may go ahead.
     A bike that is not Available gets BIKE_ALREADY_SOLD_MSG when another sale already
-    holds it, otherwise BIKE_UNAVAILABLE_MSG (for example Reserved, or missing).
+    holds it, otherwise BIKE_UNAVAILABLE_MSG (for example Reserved, or missing). An Available
+    bike held for a reservation application gets BIKE_HELD_MSG.
     Raises on a database error, so the caller refuses the save.
     """
     rows = (
@@ -330,7 +349,8 @@ def _bike_unavailable_error(nb_id):
         .execute()
     ).data or []
     if rows and rows[0].get('Status') == 'Available':
-        return None
+        application_id = held_bikes(supabase).get(nb_id)
+        return BIKE_HELD_MSG.format(application=application_id) if application_id else None
     if rows:
         held = (
             supabase.table('Sale')

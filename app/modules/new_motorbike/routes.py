@@ -38,6 +38,23 @@ VALID_STATUSES       = [v for v, _ in STATUS_OPTIONS]
 
 # -------Helpers -----------------------------------------------
 
+def _has_application(nb_id):
+    """
+    True when a customer applied to reserve this motorbike. Asked after a refused delete: the
+    database error names only the first record that blocks it, often an order or a sale.
+    """
+    try:
+        return bool((
+            supabase.table('Reservation_Application')
+            .select('ApplicationID')
+            .eq('New_MotorBike_NB_ID', nb_id)
+            .limit(1)
+            .execute()
+        ).data)
+    except Exception:
+        return False
+
+
 def _validate_year(raw_value):
     """Validate manufacture year. Returns (year_int_or_None, error_or_None)."""
     value = (raw_value or '').strip()
@@ -411,11 +428,17 @@ def delete(nb_id):
         flash_success(f'Motorbike "{vin_value}" was removed from inventory.')
     except Exception as e:
         error_msg = str(e)
-        if 'foreign key' in error_msg.lower() or 'violates' in error_msg.lower():
+        if 'Reservation_Application' in error_msg or _has_application(nb_id):
+            flash_error(
+                f'Cannot delete motorbike "{vin_value}" because a customer applied to reserve it. '
+                f'Every reservation application is kept as a record, also a rejected or expired one.'
+            )
+        elif 'foreign key' in error_msg.lower() or 'violates' in error_msg.lower():
             flash_error(
                 f'Cannot delete motorbike "{vin_value}" because it is linked '
-                f'to a sale or purchase order record. '
-                f'Remove the associated sale or purchase order line first.'
+                f'to a sale, purchase order or online order record. '
+                f'Remove the associated sale or purchase order line first. '
+                f'A motorbike that was reserved online cannot be deleted.'
             )
         else:
             flash_error(f'Could not delete motorbike: {error_msg}')

@@ -316,7 +316,9 @@ class FakeSupabase:
     def __init__(self, tables=None):
         self.tables = copy.deepcopy(tables or {})
         self.log, self.updates, self.deletes, self.inserts = [], [], [], []
-        self.rpc_calls, self.rpc_handlers = [], {}
+        self.rpc_calls = []
+        # Live since Task 68 and asked by the sale form: no applications unless a test says so.
+        self.rpc_handlers = {'list_reservation_applications': lambda db, params: []}
         self.before_update, self.raise_on = {}, {}
         self.fail_tables = set()
         self.id_columns = dict(DEFAULT_ID_COLUMNS)
