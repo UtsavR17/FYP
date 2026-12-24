@@ -1,0 +1,124 @@
+{% extends 'employee_portal/base.html' %}
+{# employee_portal/sale_view.html: one of the employee's own sales, its payments and the payment form (Task 70).
+   There is no edit or delete here: admins correct mistakes in the Admin Panel. #}
+
+{% block title %}Sale {{ sale.sale_id | display_id }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">
+            Sale {{ sale.sale_id | display_id }}
+            <span class="ep-sale-badge ep-sale-{{ sale._status_class }}">{{ sale.payment_status }}</span>
+        </h2>
+        <p class="page-header-subtitle">{{ sale.customer_name or 'Name not available' }}, {{ sale._date }}</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('employee_portal.sales', area=sale._area, tab=sale._tab) }}">
+        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>Back to {{ info.title }}
+    </a>
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-7">
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">{{ 'Items' if sale._area == 'parts' else 'Motorbike' }}</h3>
+            {% if sale._area == 'parts' %}
+            <ul class="ep-sale-lines">
+                {% for item in items %}
+                <li>
+                    <div>
+                        <div>{{ item.description }}</div>
+                        <div class="ep-muted">{{ item.quantity }} x {{ item._price }}{% if item.warranty_months %}, warranty {{ item.warranty_months }} months{% endif %}</div>
+                    </div>
+                    <span class="ep-nowrap">{{ item._total }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="mb-1">{{ sale.description }}</p>
+            <p class="ep-muted mb-3">VIN {{ sale.vin or 'not recorded' }}</p>
+            {% endif %}
+            <dl class="ep-sale-facts">
+                <div><dt>Total</dt><dd>{{ sale._total }}</dd></div>
+                <div><dt>Paid</dt><dd>{{ sale._paid }}</dd></div>
+                <div><dt>Left to pay</dt><dd>{{ sale._balance }}</dd></div>
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        {% if sale._open %}
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">Record a Payment</h3>
+            <form method="POST" action="{{ url_for('employee_portal.pay_sale', sale_id=sale.sale_id) }}" novalidate id="paymentForm"
+                  data-ep-once data-ep-confirm="Save this payment? Only an admin can change it afterwards.">
+                <input type="hidden" name="shown_balance" value="{{ sale._shown_balance }}">
+                <div class="mb-3">
+                    <label for="type" class="form-label">Payment Type <span class="required-star" aria-hidden="true">*</span></label>
+                    <select class="form-select {% if errors.type %}is-invalid{% endif %}" id="type" name="type">
+                        <option value="">- Select a type -</option>
+                        {% for value in types %}
+                        <option value="{{ value }}" {% if form.get('type') == value %}selected{% endif %}>{{ value }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if errors.type %}<div class="invalid-feedback">{{ errors.type }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <label for="amount" class="form-label">Amount (Rs.) <span class="required-star" aria-hidden="true">*</span></label>
+                    <input type="number" inputmode="decimal" min="0.01" step="0.01" max="{{ sale._shown_balance }}"
+                           class="form-control {% if errors.amount %}is-invalid{% endif %}"
+                           id="amount" name="amount" value="{{ form.get('amount', '') }}">
+                    {% if errors.amount %}<div class="invalid-feedback">{{ errors.amount }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <label for="method" class="form-label">Payment Method <span class="required-star" aria-hidden="true">*</span></label>
+                    <select class="form-select {% if errors.method %}is-invalid{% endif %}" id="method" name="method">
+                        <option value="">- Select a method -</option>
+                        {% for value in methods %}
+                        <option value="{{ value }}" {% if form.get('method') == value %}selected{% endif %}>{{ value }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if errors.method %}<div class="invalid-feedback">{{ errors.method }}</div>{% endif %}
+                </div>
+                <button type="submit" class="btn btn-accent w-100">
+                    <i class="fa-solid fa-check me-2" aria-hidden="true"></i>Save Payment
+                </button>
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">Payments</h3>
+            {% if payments %}
+            <ul class="ep-sale-lines">
+                {% for payment in payments %}
+                <li>
+                    <div>
+                        <div>{{ payment.payment_type }}</div>
+                        <div class="ep-muted">{{ payment._date }}, {{ payment.payment_method }}</div>
+                    </div>
+                    <span class="ep-nowrap">{{ payment._amount }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="ep-muted mb-0">No payment has been recorded yet.</p>
+            {% endif %}
+        </div>
+        <p class="ep-muted">Is something wrong? Ask an admin to correct it.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+/* A full payment is always the balance: fill it in */
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('paymentForm');
+    if (!form) return;
+    form.elements.type.addEventListener('change', function () {
+        if (this.value === 'Full Payment') form.elements.amount.value = form.elements.shown_balance.value;
+    });
+});
+</script>
+{% endblock %}

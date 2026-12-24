@@ -7,6 +7,7 @@ delivery_orders (explicit columns, never select *) and changes data only
 through the portal functions (clock_in, clock_out, apply_for_leave,
 cancel_my_leave, claim_appointment, release_appointment,
 mark_order_delivered). Base tables are never queried.
+The sales pages (Task 70) have their own helpers in sales.py.
 """
 from datetime import date, datetime, timedelta, timezone
 
@@ -52,6 +53,13 @@ ERROR_CODES = (
     'INVALID_TYPE', 'INVALID_DATES', 'TOO_LONG', 'DATE_IN_PAST', 'REASON_TOO_LONG', 'OVERLAP',
     'NOT_A_MECHANIC', 'NOT_AVAILABLE', 'ON_LEAVE', 'SLOT_CONFLICT',
     'NOT_DELIVERY_STAFF', 'ORDER_NOT_FOUND', 'NOT_OUT_FOR_DELIVERY', 'ORDER_REFUNDED',
+    # Sales pages (Task 70); their messages are in sales.py
+    'NOT_SALES_STAFF', 'INVALID_CUSTOMER', 'CUSTOMER_NIC_EXISTS', 'CUSTOMER_PHONE_EXISTS',
+    'CUSTOMER_NOT_FOUND', 'BIKE_UNAVAILABLE', 'BIKE_HELD', 'INVALID_PRICE', 'PRICE_CHANGED',
+    'INVALID_ITEMS', 'INVALID_QUANTITY', 'DUPLICATE_ITEM', 'ITEM_NOT_FOUND', 'INSUFFICIENT_STOCK',
+    'DUPLICATE_SALE', 'SALE_NOT_FOUND', 'INVALID_METHOD', 'INVALID_PAYMENT_TYPE', 'INVALID_AMOUNT',
+    'ALREADY_PAID', 'BALANCE_CHANGED', 'FULL_PAYMENT_AMOUNT', 'DEPOSIT_NOT_FIRST', 'DEPOSIT_TOO_HIGH',
+    'DEPOSIT_REQUIRED', 'EXCEEDS_BALANCE',
 )
 
 NOT_LINKED_MSG = 'This login is not linked to an employee account.'

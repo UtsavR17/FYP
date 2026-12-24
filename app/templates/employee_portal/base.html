@@ -120,6 +120,10 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
     });
+    /* Back to a page whose form was sent: load it again, with an active form and current data */
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted && document.querySelector('form[data-ep-sent="1"]')) window.location.reload();
+    });
 });
 </script>
 {% block page_scripts %}{% endblock %}

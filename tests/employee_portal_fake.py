@@ -29,7 +29,9 @@ from fake_supabase import FakeSupabase
 MU = timezone(timedelta(hours=4))
 
 VIEWS = ('my_employee_profile', 'my_attendance', 'my_pay_summary', 'my_leave_requests',
-         'my_jobs', 'available_appointments', 'delivery_orders')
+         'my_jobs', 'available_appointments', 'delivery_orders',
+         # Task 70 (employee_sales_fake.py)
+         'sale_bikes', 'sale_parts', 'my_sales', 'my_sale_items', 'my_sale_payments')
 
 
 class FakeAPIError(Exception):

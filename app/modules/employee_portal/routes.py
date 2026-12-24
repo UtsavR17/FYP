@@ -24,6 +24,7 @@ from app.modules.employee_portal.decorators import (
     get_employee_client,
     is_delivery_staff,
     is_mechanic,
+    is_sales_staff,
     load_profile,
     mechanic_required,
     new_anon_client,
@@ -45,6 +46,7 @@ def portal_helpers():
         'ep_hours': svc.format_hours,
         'ep_is_mechanic': is_mechanic(),
         'ep_is_delivery': is_delivery_staff(),
+        'ep_is_sales': is_sales_staff(),
     }
 
 

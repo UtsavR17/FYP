@@ -1,0 +1,67 @@
+{# employee_portal/_customer_picker.html: customer search and Add New Customer (Task 70).
+   sale_form.js runs both; the ids are the ones it uses on the Admin sale form. #}
+{% from 'components/form_field.html' import text_field %}
+
+{% macro customer_picker(form, error) %}
+<div class="mb-3 customer-picker" id="customer-picker"
+     data-search-url="{{ url_for('employee_portal.sale_customers') }}"
+     data-add-url="{{ url_for('employee_portal.add_sale_customer') }}">
+    <label for="customer-search" class="form-label">
+        Customer <span class="required-star" aria-hidden="true">*</span>
+    </label>
+    <input type="hidden" id="Customer_CustomerID" name="customer_id" value="{{ form.get('customer_id', '') }}">
+    <input type="text" id="customer-search" name="customer_label"
+           class="form-control {% if error %}is-invalid{% endif %}"
+           value="{{ form.get('customer_label', '') }}"
+           placeholder="Search by name, NIC or phone"
+           autocomplete="off" role="combobox" aria-autocomplete="list"
+           aria-expanded="false" aria-controls="customer-results"
+           aria-describedby="customer-search-status">
+    {% if error %}<div class="invalid-feedback">{{ error }}</div>{% endif %}
+    <div id="customer-results" class="list-group customer-results" role="listbox" hidden></div>
+    <div id="customer-search-status" class="form-text text-muted" aria-live="polite">
+        Type at least 2 characters of the name, NIC or phone number.
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary mt-2"
+            data-bs-toggle="modal" data-bs-target="#quickAddCustomerModal">
+        <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i>Add New Customer
+    </button>
+    <div id="customer-notice" class="alert py-2 px-3 mt-2 mb-0 small" role="status" hidden></div>
+</div>
+{% endmacro %}
+
+{# Outside the sale form: two forms are never nested #}
+{% macro customer_modal() %}
+<div class="modal fade" id="quickAddCustomerModal" tabindex="-1" aria-labelledby="quickAddCustomerLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="quickAddCustomerForm" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="quickAddCustomerLabel">Add New Customer</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="quickAddAlert" class="alert alert-warning" role="alert" hidden></div>
+                    <div class="row">
+                        <div class="col-md-6">{{ text_field('FirstName', 'First Name', required=True) }}</div>
+                        <div class="col-md-6">{{ text_field('LastName', 'Last Name', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('NIC', 'NIC Number', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('PhoneNumber', 'Phone Number', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('HomeNumber', 'Home Number') }}</div>
+                        <div class="col-12">{{ text_field('Email', 'Email Address', required=True) }}</div>
+                        <div class="col-md-6">{{ text_field('Street', 'Street', required=True) }}</div>
+                        <div class="col-md-4">{{ text_field('Town', 'Town', required=True) }}</div>
+                        <div class="col-md-2">{{ text_field('PostCode', 'Post Code') }}</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-accent" id="quickAddSave">
+                        <i class="fa-solid fa-user-plus me-2" aria-hidden="true"></i>Add and Select
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endmacro %}
