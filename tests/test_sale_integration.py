@@ -231,6 +231,34 @@ class PartsPayments(IntegrationBase):
         self.assertNotIn('Could not update payment', page)
         self.assertEqual(self.rows('Payment', PaymentID=70)[0]['Sale_SaleID'], 1)
 
+    def test_sale_paid_by_somebody_else_in_the_meantime(self):
+        """payment_sale_limit trigger: the form check passed, then another payment was saved first."""
+        for detail in ('Only Rs. 200.00 is left to pay on this sale.', 'This sale is already fully paid.'):
+            error = APIError({'message': 'SALE_OVERPAID', 'code': 'P0001', 'hint': None, 'details': detail})
+            self.db.raise_on[('Payment', 'insert')] = error
+            r, page, _ = self.pay_sale(3, 'Full Payment', 700)
+            self.assertEqual(r.status_code, 200)
+            self.assertIn('Nothing was saved: the balance of this sale changed in the meantime. ' + detail
+                          + ' Check the payments of the sale before trying again.', page)
+            for other in ('Could not record payment', 'SALE_OVERPAID', 'open Sale 3 and delete it'):
+                self.assertNotIn(other, page)
+        self.assertEqual(self.payments(Sale_SaleID=3), [])
+
+        self.add_payment(70, 'Deposit', 100, sale=1)
+        self.db.raise_on[('Payment', 'update')] = error
+        r, page, _ = self.post(url('payment.edit', payment_id=70), {
+            'Sale_SaleID': '1', 'PaymentType': 'Deposit', 'AmountPaid': '150', 'PaymentDate': TODAY,
+            'PaymentMethod': 'Cash'})
+        self.assertIn('the balance of this sale changed in the meantime. This sale is already fully paid.', page)
+        self.assertNotIn('Could not update payment', page)
+
+    def test_overpaid_refusal_is_the_whole_message(self):
+        self.assertIsNone(pay._overpaid_refusal(Exception('x SALE_OVERPAID')))
+        self.assertIsNone(pay._overpaid_refusal(api_error(SHORT)))
+        self.assertEqual(pay._overpaid_refusal(api_error('SALE_OVERPAID')),
+                         'Nothing was saved: the balance of this sale changed in the meantime. '
+                         'Check the payments of the sale before trying again.')
+
     def test_edit_moves_a_payment_when_stock_allows(self):
         self.add_payment(70, 'Deposit', 100, sale=1)
         r, _, flashes = self.post(url('payment.edit', payment_id=70), {

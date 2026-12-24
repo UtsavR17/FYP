@@ -48,6 +48,13 @@ STOCK_REFUSED_ADVICE = ('Nothing was saved. If the stock cannot be supplied, ope
                         'and delete it, then record a new sale with the quantity available.')
 ITEMS_SHOWN = 3
 
+# The payment_sale_limit trigger (docs/payment_overpay_guard.sql) refuses a payment that would pay a
+# sale more than its total. The form checks this first, so it only happens when somebody else paid
+# or edited the sale after that check. The detail of the error says what is left.
+SALE_OVERPAID = 'SALE_OVERPAID'
+SALE_OVERPAID_MSG = ('Nothing was saved: the balance of this sale changed in the meantime. '
+                     '{detail} Check the payments of the sale before trying again.')
+
 PAYMENT_TYPE_HELP = (
     'Full Payment settles the whole remaining balance. Deposit is a first, partial payment. '
     'Instalment is a later payment after a deposit.'
@@ -514,6 +521,16 @@ def _stock_refusal(error):
     return message if message.startswith(STOCK_REFUSED_PREFIX) else None
 
 
+def _overpaid_refusal(error):
+    """Message for a payment refused by the payment_sale_limit trigger, or None for any other error."""
+    message = getattr(error, 'message', None)
+    if (message if isinstance(message, str) else str(error)).strip() != SALE_OVERPAID:
+        return None
+    detail = getattr(error, 'details', None)
+    detail = detail.strip() if isinstance(detail, str) else ''
+    return ' '.join(SALE_OVERPAID_MSG.format(detail=detail).split())
+
+
 def _plural(count, word):
     return f"{count} {word}{'' if count == 1 else 's'}"
 
@@ -928,7 +945,10 @@ def create():
             except Exception as e:
                 error_msg = str(e)
                 refusal = _stock_refusal(e)
-                if refusal:
+                overpaid = _overpaid_refusal(e)
+                if overpaid:
+                    errors['AmountPaid'] = overpaid
+                elif refusal:
                     # Short stock on a spare-part sale: the trigger cancelled the payment.
                     flash_error(refusal)
                     flash_warning(STOCK_REFUSED_ADVICE.format(sale=parsed.get('Sale_SaleID')))
@@ -1018,7 +1038,10 @@ def edit(payment_id):
             except Exception as e:
                 error_msg = str(e)
                 refusal = _stock_refusal(e)
-                if refusal:
+                overpaid = _overpaid_refusal(e)
+                if overpaid:
+                    errors['AmountPaid'] = overpaid
+                elif refusal:
                     # Moved onto a spare-part sale whose stock is short: the trigger refused it.
                     flash_error(refusal)
                     flash_warning(STOCK_REFUSED_ADVICE.format(sale=parsed.get('Sale_SaleID')))

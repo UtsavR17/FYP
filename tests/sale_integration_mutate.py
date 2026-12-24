@@ -22,11 +22,22 @@ DASH = 'app/dashboard/routes.py'
 MUTATIONS = {
     # Payment: the stock trigger's refusal
     'refusal not caught on create': (PAY,
-        "                if refusal:\n                    # Short stock on a spare-part sale",
-        "                if False:\n                    # Short stock on a spare-part sale"),
+        "                elif refusal:\n                    # Short stock on a spare-part sale",
+        "                elif False:\n                    # Short stock on a spare-part sale"),
     'refusal not caught on edit': (PAY,
-        "                if refusal:\n                    # Moved onto a spare-part sale",
-        "                if False:\n                    # Moved onto a spare-part sale"),
+        "                elif refusal:\n                    # Moved onto a spare-part sale",
+        "                elif False:\n                    # Moved onto a spare-part sale"),
+    # Payment: the payment_sale_limit trigger's refusal
+    'overpaid refusal not caught on create': (PAY,
+        "                if overpaid:\n                    errors['AmountPaid'] = overpaid\n                elif refusal:\n                    # Short",
+        "                if False:\n                    errors['AmountPaid'] = overpaid\n                elif refusal:\n                    # Short"),
+    'overpaid refusal not caught on edit': (PAY,
+        "                if overpaid:\n                    errors['AmountPaid'] = overpaid\n                elif refusal:\n                    # Moved",
+        "                if False:\n                    errors['AmountPaid'] = overpaid\n                elif refusal:\n                    # Moved"),
+    'overpaid code matched anywhere': (PAY,
+        ".strip() != SALE_OVERPAID:\n", ".strip().find(SALE_OVERPAID) < 0:\n"),
+    'amount left not said': (PAY,
+        "SALE_OVERPAID_MSG.format(detail=detail)", "SALE_OVERPAID_MSG.format(detail='')"),
     'no advice after a refusal': (PAY,
         "the trigger cancelled the payment.\n                    flash_error(refusal)\n"
         "                    flash_warning(STOCK_REFUSED_ADVICE.format(sale=parsed.get('Sale_SaleID')))\n",
