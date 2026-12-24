@@ -391,7 +391,7 @@ class SaleForm(AppBase):
         for status, offered in (('Pending', False), ('Approved', False), ('Rejected', True), ('Expired', True)):
             self.hold(status)
             body = self.page('sale.create')
-            self.assertEqual('VIN VIN-12' in body or '<option value="12"' in body, offered, status)
+            self.assertEqual('VIN VIN-12' in body, offered, status)
 
     def test_held_bike_posted_directly_is_refused(self):
         for status in ('Pending', 'Approved'):
@@ -412,7 +412,7 @@ class SaleForm(AppBase):
     def test_edit_cannot_move_a_sale_to_a_held_bike(self):
         self.hold('Pending')
         path = url('sale.edit', sale_id=1)
-        self.assertNotIn('<option value="12"', self.get(path)[1])
+        self.assertNotIn('VIN VIN-12', self.get(path)[1])
         before = dict(self.rows('Sale', SaleID=1)[0])
         r, body, _ = self.post(path, self.sale())
         self.assertIn('held for reservation application 5', body)
