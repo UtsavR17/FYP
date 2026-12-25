@@ -4,6 +4,82 @@
 
 console.log('[MotoAdmin] admin.js loaded successfully.');
 
+/* ---------------------------------------------------------------------------
+   Dark mode (Task 71)
+   The script in layout/base.html sets data-bs-theme on <html> before the first
+   paint. This part runs the sun or moon button, keeps the choice in
+   localStorage ('theme'), follows a change made in another tab, and prints in
+   light. 'themechange' tells the dashboard charts to draw themselves again.
+   --------------------------------------------------------------------------- */
+(function () {
+    const root = document.documentElement;
+    const THEME_KEY = 'theme';
+    let printedFrom = null;             // the theme to go back to after printing
+
+    function currentTheme() {
+        return root.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    function storedTheme() {
+        try {
+            return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+        } catch (e) { return null; }    // storage unavailable
+    }
+
+    function syncButtons() {
+        document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
+            button.setAttribute('aria-pressed', currentTheme() === 'dark' ? 'true' : 'false');
+        });
+    }
+
+    function applyTheme(theme) {
+        if (theme === currentTheme()) return;
+        root.classList.add('theme-switching');      // no colour fades, on screen or on paper
+        root.setAttribute('data-bs-theme', theme);
+        syncButtons();
+        window.dispatchEvent(new Event('themechange'));
+        void root.offsetWidth;                      // take the new colours in now
+        root.classList.remove('theme-switching');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        syncButtons();
+        document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const theme = currentTheme() === 'dark' ? 'light' : 'dark';
+                applyTheme(theme);
+                try {
+                    window.localStorage.setItem(THEME_KEY, theme);
+                } catch (e) { /* storage unavailable: the choice lasts for this page only */ }
+            });
+        });
+    });
+
+    // Another tab, or a page restored by the Back button, with an older choice.
+    // While the page prints it stays light and takes the new choice afterwards.
+    function followStored() {
+        const theme = storedTheme();
+        if (theme === null) return;
+        if (printedFrom !== null) printedFrom = theme;
+        else applyTheme(theme);
+    }
+    window.addEventListener('storage', function (event) {
+        if (event.key === THEME_KEY || event.key === null) followStored();
+    });
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) followStored();
+    });
+
+    window.addEventListener('beforeprint', function () {
+        if (printedFrom === null) printedFrom = currentTheme();
+        applyTheme('light');
+    });
+    window.addEventListener('afterprint', function () {
+        if (printedFrom !== null) applyTheme(printedFrom);
+        printedFrom = null;
+    });
+})();
+
 document.addEventListener('DOMContentLoaded', function () {
 
     // -------------------------------------------------------------------------

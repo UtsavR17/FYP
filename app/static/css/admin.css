@@ -5,9 +5,23 @@
 
 /* ---------------------------------------------------------------------------
    CSS VARIABLES
+   Every colour of the application is named here, once for light and once for
+   dark (Task 71). Rules below use the names only: a colour written directly in
+   a rule would stay the same in both themes (tests/test_dark_mode.py checks).
+   All text and background pairs have a contrast of at least 4.5 to 1.
    --------------------------------------------------------------------------- */
 :root {
     --sidebar-width: 260px;
+    --header-height: 60px;
+
+    --border-radius: 8px;
+    --border-radius-sm: 4px;
+    --border-radius-lg: 12px;
+
+    --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --transition: 0.2s ease;
+
+    /* Sidebar, portal top bar and login background: dark in both themes */
     --sidebar-bg: #1a2332;
     --sidebar-border: rgba(255, 255, 255, 0.06);
     --sidebar-text: #8b95a5;
@@ -16,31 +30,343 @@
     --sidebar-active-bg: rgba(230, 126, 34, 0.12);
     --sidebar-active-text: #e67e22;
     --sidebar-active-border: #e67e22;
-    --sidebar-section-label: #4a5568;
+    --sidebar-section-label: #8793a5;
+    --sidebar-scrollbar: rgba(255, 255, 255, 0.1);
+    --sidebar-danger-bg: rgba(220, 53, 69, 0.12);
+    --sidebar-danger-text: #ff9b9b;
 
-    --header-height: 60px;
+    /* Surfaces */
     --header-bg: #ffffff;
     --header-border: #e5e7eb;
-
     --content-bg: #f0f2f5;
     --card-bg: #ffffff;
-    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
-
-    --accent: #e67e22;
-    --accent-hover: #d35400;
-    --accent-soft: rgba(230, 126, 34, 0.1);
-
-    --text-primary: #1a2332;
-    --text-secondary: #6b7280;
-    --text-muted: #9ca3af;
-
+    --input-bg: #ffffff;
+    --surface-subtle: #fafafa;
+    --surface-hover: #fafbfc;
+    --surface-muted: #f4f5f7;
+    --surface-accent: #fdf6ef;
+    --surface-disabled: #eef0f3;
     --border-color: #e5e7eb;
-    --border-radius: 8px;
-    --border-radius-sm: 4px;
-    --border-radius-lg: 12px;
+    --overlay-bg: rgba(0, 0, 0, 0.5);
 
-    --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --transition: 0.2s ease;
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    --hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+    --kpi-hover-shadow: 0 4px 12px rgba(26, 35, 50, 0.08);
+    --float-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    --login-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+
+    /* Text */
+    --text-primary: #1a2332;
+    --text-secondary: #565f6d;
+    --text-muted: #5f6876;
+    --code-text: #a8246b;
+    --bs-link-color: #0b5ed7;
+    --bs-link-color-rgb: 11, 94, 215;
+    --bs-link-hover-color: #084298;
+    --bs-link-hover-color-rgb: 8, 66, 152;
+
+    /* Orange: --accent for icons, lines and borders, --accent-text for words,
+       --accent-fill behind --on-accent (white) text */
+    --accent: #e67e22;
+    --accent-soft: rgba(230, 126, 34, 0.1);
+    --accent-border: rgba(230, 126, 34, 0.2);
+    --accent-border-strong: rgba(230, 126, 34, 0.45);
+    --accent-text: #a84b08;
+    --accent-text-hover: #8a3c05;
+    --accent-fill: #c2540a;
+    --accent-fill-hover: #a14307;
+    --on-accent: #ffffff;
+
+    /* Meanings: badges, pills and warnings (tinted background, readable text) */
+    --success-bg: rgba(34, 197, 94, 0.12);
+    --success-text: #166534;
+    --warning-bg: rgba(251, 191, 36, 0.17);
+    --warning-text: #854d0e;
+    --info-bg: rgba(59, 130, 246, 0.12);
+    --info-text: #1d4ed8;
+    --danger-bg: rgba(239, 68, 68, 0.1);
+    --danger-text: #b91c1c;
+    --neutral-bg: rgba(107, 114, 128, 0.12);
+    --neutral-text: #4b5563;
+    --orange-bg: rgba(230, 126, 34, 0.12);
+    --orange-text: #9a3412;
+    --teal-bg: rgba(20, 184, 166, 0.12);
+    --teal-text: #115e59;
+    --sky-bg: rgba(14, 165, 233, 0.14);
+    --sky-text: #075985;
+    --indigo-bg: rgba(99, 102, 241, 0.12);
+    --indigo-bg-strong: rgba(99, 102, 241, 0.22);
+    --indigo-text: #4338ca;
+
+    /* Coloured lines and dots, tinted table rows, notice boxes */
+    --success-line: #16a34a;
+    --warning-line: #f59e0b;
+    --danger-line: #dc2626;
+    --teal-line: #0d9488;
+    --success-row: rgba(22, 163, 74, 0.07);
+    --danger-row: rgba(239, 68, 68, 0.05);
+    --success-notice: #f0fdf4;
+    --warning-notice: #fffbeb;
+    --danger-notice: #fef2f2;
+    --teal-notice: #f0fdfa;
+
+    /* Buttons: solid colour behind white text */
+    --fill-neutral: #5c636a;
+    --fill-primary: #0b5ed7;
+    --fill-success: #146c43;
+    --fill-danger: #b02a37;
+
+    /* Dashboard charts (read by dashboard.js; hex values only) */
+    --dash-series-moto: #e67e22;
+    --dash-series-parts: #1d4ed8;
+    --dash-status-pending: #b45309;
+    --dash-status-confirmed: #1d4ed8;
+    --dash-status-in-progress: #c05621;
+    --dash-status-completed: #15803d;
+    --dash-status-cancelled: #b91c1c;
+    --dash-status-no-show: #4b5563;
+    --dash-tooltip-bg: #1a2332;
+    --dash-tooltip-text: #ffffff;
+}
+
+/* ---------------------------------------------------------------------------
+   DARK THEME (Task 71)
+   Switched on by data-bs-theme="dark" on <html>, set before the first paint by
+   the script in layout/base.html. The --bs-* names hand the same surfaces to
+   Bootstrap's own components (forms, tables, modals, lists, tabs).
+   --------------------------------------------------------------------------- */
+[data-bs-theme="dark"] {
+    --sidebar-bg: #141c28;
+    --sidebar-border: rgba(255, 255, 255, 0.09);
+    --sidebar-text: #9aa7b8;
+    --sidebar-active-bg: rgba(230, 126, 34, 0.14);
+    --sidebar-active-text: #f5a25d;
+
+    --header-bg: #1b2534;
+    --header-border: #2f3c50;
+    --content-bg: #10161f;
+    --card-bg: #1b2534;
+    --input-bg: #151d29;
+    --surface-subtle: #212c3d;
+    --surface-hover: #212c3d;
+    --surface-muted: #263246;
+    --surface-accent: #2a2c33;
+    --surface-disabled: #263246;
+    --border-color: #2f3c50;
+    --overlay-bg: rgba(0, 0, 0, 0.65);
+
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    --kpi-hover-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --float-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    --login-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+
+    --text-primary: #e8ecf2;
+    --text-secondary: #b4bfcd;
+    --text-muted: #9fabbb;
+    --code-text: #f2a0c8;
+
+    --accent-soft: rgba(230, 126, 34, 0.14);
+    --accent-border: rgba(230, 126, 34, 0.35);
+    --accent-border-strong: rgba(230, 126, 34, 0.6);
+    --accent-text: #f5a25d;
+    --accent-text-hover: #ffbd87;
+
+    --success-bg: rgba(34, 197, 94, 0.16);
+    --success-text: #5fd38a;
+    --warning-bg: rgba(251, 191, 36, 0.16);
+    --warning-text: #f3bd4f;
+    --info-bg: rgba(59, 130, 246, 0.2);
+    --info-text: #8db8ff;
+    --danger-bg: rgba(239, 68, 68, 0.18);
+    --danger-text: #ff9b9b;
+    --neutral-bg: rgba(148, 163, 184, 0.18);
+    --neutral-text: #b8c2cf;
+    --orange-bg: rgba(230, 126, 34, 0.18);
+    --orange-text: #f5a25d;
+    --teal-bg: rgba(20, 184, 166, 0.18);
+    --teal-text: #56d3c2;
+    --sky-bg: rgba(14, 165, 233, 0.18);
+    --sky-text: #6cc7f5;
+    --indigo-bg: rgba(99, 102, 241, 0.24);
+    --indigo-bg-strong: rgba(99, 102, 241, 0.34);
+    --indigo-text: #b0b5ff;
+
+    --success-line: #22c55e;
+    --danger-line: #ef4444;
+    --teal-line: #14b8a6;
+    --success-row: rgba(34, 197, 94, 0.09);
+    --danger-row: rgba(239, 68, 68, 0.1);
+    --success-notice: #173a30;
+    --warning-notice: #38301b;
+    --danger-notice: #40242f;
+    --teal-notice: #153843;
+
+    --dash-series-moto: #f08a3c;
+    --dash-series-parts: #6ea8fe;
+    --dash-status-pending: #f3bd4f;
+    --dash-status-confirmed: #6ea8fe;
+    --dash-status-in-progress: #f08a3c;
+    --dash-status-completed: #4cc27a;
+    --dash-status-cancelled: #f47c7c;
+    --dash-status-no-show: #94a3b8;
+    --dash-tooltip-bg: #0b1018;
+
+    --bs-body-color: var(--text-primary);
+    --bs-body-bg: var(--card-bg);
+    --bs-secondary-color: var(--text-muted);
+    --bs-secondary-bg: var(--surface-muted);
+    --bs-tertiary-bg: var(--surface-subtle);
+    --bs-border-color: #3a485e;
+    --bs-link-color: #8db8ff;
+    --bs-link-color-rgb: 141, 184, 255;
+    --bs-link-hover-color: #b3d0ff;
+    --bs-link-hover-color-rgb: 179, 208, 255;
+    --bs-success-bg-subtle: var(--success-notice);
+    --bs-warning-bg-subtle: var(--warning-notice);
+    --bs-danger-bg-subtle: var(--danger-notice);
+    --bs-info-bg-subtle: var(--teal-notice);
+}
+
+/* ---------------------------------------------------------------------------
+   BOOTSTRAP PARTS THAT DO NOT FOLLOW THE THEME BY THEMSELVES (Task 71)
+   --------------------------------------------------------------------------- */
+:root {
+    --bs-form-invalid-color: var(--danger-text);
+    --bs-code-color: var(--code-text);
+}
+
+.form-control,
+.form-control:focus,
+.form-select {
+    background-color: var(--input-bg);
+}
+
+.text-secondary { color: var(--text-secondary) !important; }
+.text-success   { color: var(--success-text) !important; }
+.text-danger    { color: var(--danger-text) !important; }
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--text-secondary);
+    --bs-btn-hover-bg: var(--fill-neutral);
+    --bs-btn-active-bg: var(--fill-neutral);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--info-text);
+    --bs-btn-border-color: var(--info-text);
+    --bs-btn-hover-bg: var(--fill-primary);
+    --bs-btn-active-bg: var(--fill-primary);
+}
+
+.btn-outline-success {
+    --bs-btn-color: var(--success-text);
+    --bs-btn-border-color: var(--success-text);
+    --bs-btn-hover-bg: var(--fill-success);
+    --bs-btn-active-bg: var(--fill-success);
+}
+
+.btn-outline-danger {
+    --bs-btn-color: var(--danger-text);
+    --bs-btn-border-color: var(--danger-text);
+    --bs-btn-hover-bg: var(--fill-danger);
+    --bs-btn-active-bg: var(--fill-danger);
+}
+
+/* A disabled button is grey and flat instead of faded, so its text stays readable */
+.btn:disabled,
+.btn.disabled {
+    color: var(--text-muted);
+    background-color: var(--surface-disabled);
+    border-color: var(--border-color);
+    opacity: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   THEME BUTTON (Task 71): moon in light mode, sun in dark mode
+   --------------------------------------------------------------------------- */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: var(--border-radius);
+    background: none;
+    color: var(--text-secondary);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.theme-toggle:hover {
+    background-color: var(--content-bg);
+    color: var(--text-primary);
+}
+
+.theme-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* On the dark top bar of the portals and on the login background */
+.sp-topbar .theme-toggle,
+.login-wrapper .theme-toggle {
+    color: var(--sidebar-text);
+}
+
+.sp-topbar .theme-toggle:hover,
+.login-wrapper .theme-toggle:hover {
+    background-color: var(--sidebar-hover-bg);
+    color: var(--sidebar-text-hover);
+}
+
+/* Desktop: after the user name and Sign Out. Phones: next to the menu button, above the folded menu. */
+.sp-topbar .theme-toggle {
+    margin-left: 12px;
+}
+
+@media (max-width: 991.98px) {
+    .sp-topbar .theme-toggle {
+        order: 1;
+        margin-left: auto;
+        margin-right: 8px;
+    }
+
+    .sp-topbar .sp-toggler {
+        order: 2;
+    }
+
+    .sp-topbar .navbar-collapse {
+        order: 3;
+    }
+}
+
+.login-wrapper .theme-toggle {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+}
+
+.theme-icon-sun,
+[data-bs-theme="dark"] .theme-icon-moon {
+    display: none;
+}
+
+[data-bs-theme="dark"] .theme-icon-sun {
+    display: inline-block;
+}
+
+/* All colours change at once: no fading, and nothing half changed on paper */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+    transition: none !important;
 }
 
 /* ---------------------------------------------------------------------------
@@ -94,7 +420,7 @@ body {
     background: transparent;
 }
 .sidebar::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--sidebar-scrollbar);
     border-radius: 2px;
 }
 
@@ -116,7 +442,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #ffffff;
+    color: var(--on-accent);
     font-size: 1.05rem;
     flex-shrink: 0;
 }
@@ -131,7 +457,7 @@ body {
 .brand-name {
     font-size: 0.95rem;
     font-weight: 700;
-    color: #ffffff;
+    color: var(--sidebar-text-hover);
     letter-spacing: 0.3px;
     white-space: nowrap;
 }
@@ -251,7 +577,7 @@ body {
     top: 0;
     z-index: 100;
     flex-shrink: 0;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    box-shadow: var(--header-shadow);
 }
 
 .header-left {
@@ -358,7 +684,7 @@ body {
     pointer-events: none;
     position: fixed;
     inset: 0;
-    background-color: rgba(0, 0, 0, 0.5);
+    background-color: var(--overlay-bg);
     z-index: 999;
     opacity: 0;
     transition: opacity var(--transition), visibility var(--transition);
@@ -411,18 +737,21 @@ body {
 
 /* Accent button */
 .btn-accent {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    color: #ffffff;
+    --bs-btn-active-color: var(--on-accent);
+    --bs-btn-active-bg: var(--accent-fill-hover);
+    --bs-btn-active-border-color: var(--accent-fill-hover);
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--on-accent);
     font-weight: 500;
     font-size: 0.835rem;
 }
 
 .btn-accent:hover,
 .btn-accent:focus {
-    background-color: var(--accent-hover);
-    border-color: var(--accent-hover);
-    color: #ffffff;
+    background-color: var(--accent-fill-hover);
+    border-color: var(--accent-fill-hover);
+    color: var(--on-accent);
 }
 
 /* Tables */
@@ -439,7 +768,7 @@ body {
     color: var(--text-secondary);
     border-bottom: 2px solid var(--border-color);
     padding: 10px 12px;
-    background-color: #fafafa;
+    background-color: var(--surface-subtle);
     white-space: nowrap;
 }
 
@@ -455,7 +784,7 @@ body {
 }
 
 .admin-table tbody tr:hover {
-    background-color: #fafbfc;
+    background-color: var(--surface-hover);
 }
 
 /* Form labels */
@@ -468,7 +797,7 @@ label.form-label {
 
 /* Audit field section */
 .audit-section {
-    background-color: #fafafa;
+    background-color: var(--surface-subtle);
     border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
     padding: 14px 16px;
@@ -536,6 +865,22 @@ label.form-label {
         padding: 0 16px;
     }
 
+    /* A long email is cut short first, so the title and the buttons stay on the screen */
+    .header-right {
+        min-width: 130px;
+        flex-shrink: 1000;
+    }
+
+    .header-user {
+        min-width: 0;
+    }
+
+    .header-user span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     .flash-container {
         padding: 12px 16px 0;
     }
@@ -570,12 +915,12 @@ label.form-label {
 
 .dashboard-phase-badge {
     background-color: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.78rem;
     font-weight: 600;
     padding: 6px 14px;
     border-radius: 20px;
-    border: 1px solid rgba(230, 126, 34, 0.2);
+    border: 1px solid var(--accent-border);
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -602,7 +947,7 @@ label.form-label {
 
 .stat-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--hover-shadow);
     border-color: var(--accent);
     text-decoration: none;
     color: inherit;
@@ -653,7 +998,7 @@ label.form-label {
 
 .stat-card-link {
     font-size: 0.78rem;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 500;
     display: flex;
     align-items: center;
@@ -668,7 +1013,7 @@ label.form-label {
 }
 
 .stat-card:hover .stat-card-link {
-    color: var(--accent-hover);
+    color: var(--accent-text-hover);
 }
 
 .stat-card:hover .stat-card-arrow {
@@ -684,7 +1029,7 @@ label.form-label {
 }
 
 .search-icon-addon {
-    background-color: #fafafa;
+    background-color: var(--surface-subtle);
     border-right: none;
     color: var(--text-muted);
     font-size: 0.8rem;
@@ -711,7 +1056,7 @@ label.form-label {
 .table-empty-icon-wrap {
     width: 56px;
     height: 56px;
-    background-color: #f4f5f7;
+    background-color: var(--surface-muted);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -750,7 +1095,7 @@ label.form-label {
 /* ---------------------------------------------------------------------------
    COMPONENT - Form fields */
 .required-star {
-    color: #dc3545;
+    color: var(--danger-text);
     margin-left: 3px;
     font-size: 0.75rem;
     vertical-align: super;
@@ -770,7 +1115,7 @@ label.form-label {
 .readonly-value {
     font-size: 0.875rem;
     color: var(--text-secondary);
-    background-color: #fafafa;
+    background-color: var(--surface-subtle);
     border: 1px solid var(--border-color);
     border-radius: var(--border-radius-sm);
     padding: 7px 12px;
@@ -785,12 +1130,12 @@ label.form-label {
 .modal-warning-icon {
     width: 30px;
     height: 30px;
-    background-color: rgba(255, 193, 7, 0.15);
+    background-color: var(--warning-bg);
     border-radius: var(--border-radius-sm);
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #f59e0b;
+    color: var(--warning-text);
     font-size: 0.875rem;
     flex-shrink: 0;
 }
@@ -802,7 +1147,7 @@ label.form-label {
 }
 
 .modal-record-display {
-    background-color: #fafafa;
+    background-color: var(--surface-subtle);
     border: 1px solid var(--border-color);
     border-radius: var(--border-radius-sm);
     padding: 10px 14px;
@@ -867,20 +1212,20 @@ label.form-label {
 }
 
 .pagination .page-link:hover {
-    color: var(--accent);
+    color: var(--accent-text);
     background-color: var(--accent-soft);
     border-color: var(--border-color);
 }
 
 .pagination .page-item.active .page-link {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    color: #ffffff;
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--on-accent);
 }
 
 .pagination .page-item.disabled .page-link {
     color: var(--text-muted);
-    background-color: #fafafa;
+    background-color: var(--surface-subtle);
 }
 
 /* ---------------------------------------------------------------------------
@@ -924,7 +1269,7 @@ label.form-label {
     align-items: center;
     justify-content: center;
     background-color: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.72rem;
     font-weight: 600;
     padding: 2px 8px;
@@ -942,7 +1287,7 @@ label.form-label {
 }
 
 .supplier-email:hover {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 
@@ -953,7 +1298,7 @@ label.form-label {
 .role-badge {
     display: inline-block;
     background-color: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.72rem;
     font-weight: 600;
     padding: 2px 8px;
@@ -966,7 +1311,7 @@ label.form-label {
 /* ---------------------------------------------------------------------------
    MODULE - Stock zero-quantity indicator */
 .stock-zero {
-    color: #dc3545;
+    color: var(--danger-text);
     font-weight: 600;
 }
 
@@ -975,6 +1320,7 @@ label.form-label {
    LOGIN PAGE
    --------------------------------------------------------------------------- */
 .login-wrapper {
+    position: relative;
     min-height: 100vh;
     background-color: var(--sidebar-bg);
     display: flex;
@@ -983,13 +1329,20 @@ label.form-label {
     padding: 24px;
 }
 
+/* Phones: room above the login card, so the button never lies on it */
+@media (max-width: 575.98px) {
+    .login-wrapper {
+        padding-top: 64px;
+    }
+}
+
 .login-card {
     background-color: var(--card-bg);
     border-radius: var(--border-radius-lg);
     padding: 40px;
     width: 100%;
     max-width: 420px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--login-shadow);
 }
 
 .login-brand {
@@ -1005,7 +1358,7 @@ label.form-label {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #ffffff;
+    color: var(--on-accent);
     font-size: 1.4rem;
     margin: 0 auto 14px;
 }
@@ -1078,8 +1431,8 @@ label.form-label {
 }
 
 .sidebar-logout-link:hover {
-    background-color: rgba(220, 53, 69, 0.12);
-    color: #dc3545;
+    background-color: var(--sidebar-danger-bg);
+    color: var(--sidebar-danger-text);
     text-decoration: none;
 }
 
@@ -1094,9 +1447,9 @@ label.form-label {
 }
 
 .header-logout-btn:hover {
-    color: #dc3545;
-    border-color: #dc3545;
-    background-color: rgba(220, 53, 69, 0.05);
+    color: var(--danger-text);
+    border-color: var(--danger-text);
+    background-color: var(--danger-row);
 }
 
 
@@ -1113,25 +1466,25 @@ label.form-label {
  }
 
  .po-status-pending{ 
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 
  }
 
  .po-status-partially-received{
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #0b4af5;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 
  }
 
  .po-status-received {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #0d883a;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .po-status-cancelled {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #e71616;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 
@@ -1139,8 +1492,8 @@ label.form-label {
    MODULE - PurchaseOrderItem status badge (Ordered)
    --------------------------------------------------------------------------- */
 .po-status-ordered {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1207,8 +1560,12 @@ label.form-label {
 
 .receive-mode-option.is-unavailable {
     cursor: not-allowed;
-    opacity: 0.6;
     border-style: dashed;
+    background-color: var(--surface-subtle);
+}
+
+.receive-mode-option.is-unavailable span {
+    color: var(--text-muted);
 }
 
 @media (max-width: 575.98px) {
@@ -1230,13 +1587,13 @@ label.form-label {
 }
 
 .bike-status-available {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .bike-status-sold {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 
@@ -1255,23 +1612,23 @@ label.form-label {
 }
 
 .appt-type-service {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 .appt-type-repair {
-    background-color: rgba(230, 126, 34, 0.12);
-    color: #c05621;
+    background-color: var(--orange-bg);
+    color: var(--orange-text);
 }
 
 .appt-type-inspection {
-    background-color: rgba(20, 184, 166, 0.12);
-    color: #0f766e;
+    background-color: var(--teal-bg);
+    color: var(--teal-text);
 }
 
 .appt-type-other {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1287,33 +1644,33 @@ label.form-label {
 }
 
 .appt-status-pending {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .appt-status-confirmed {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 .appt-status-in-progress {
-    background-color: rgba(230, 126, 34, 0.12);
-    color: #c05621;
+    background-color: var(--orange-bg);
+    color: var(--orange-text);
 }
 
 .appt-status-completed {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .appt-status-cancelled {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .appt-status-no-show {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 
@@ -1344,13 +1701,13 @@ label.form-label {
 }
 
 .payment-ref-sale {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .payment-ref-appointment {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1366,18 +1723,18 @@ label.form-label {
 }
 
 .pay-type-full-payment {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .pay-type-deposit {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .pay-type-instalment {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 
@@ -1386,7 +1743,7 @@ label.form-label {
    --------------------------------------------------------------------------- */
 .sale-info-card {
     background-color: var(--accent-soft);
-    border: 1px solid rgba(230, 126, 34, 0.2);
+    border: 1px solid var(--accent-border);
     border-radius: var(--border-radius);
     padding: 14px 16px;
     margin-bottom: 4px;
@@ -1418,20 +1775,6 @@ label.form-label {
    Operational dashboard: welcome row, KPIs, charts, attention tables and the
    collapsible module overview. Every class here uses the .dash- prefix.
    ============================================================================= */
-.dash {
-    /* Chart series colours (read by dashboard.js) */
-    --dash-series-moto: #e67e22;   /* --accent */
-    --dash-series-parts: #1d4ed8;  /* existing blue (.appt-status-confirmed) */
-
-    /* Donut slice colours: same as the .appt-status-* badge text colours */
-    --dash-status-pending: #b45309;
-    --dash-status-confirmed: #1d4ed8;
-    --dash-status-in-progress: #c05621;
-    --dash-status-completed: #15803d;
-    --dash-status-cancelled: #b91c1c;
-    --dash-status-no-show: #4b5563;
-}
-
 .dash-row {
     margin-bottom: 20px;
 }
@@ -1525,8 +1868,8 @@ label.form-label {
 
 .dash-kpi:hover,
 .dash-kpi:focus-visible {
-    border-color: rgba(230, 126, 34, 0.45);
-    box-shadow: 0 4px 12px rgba(26, 35, 50, 0.08);
+    border-color: var(--accent-border-strong);
+    box-shadow: var(--kpi-hover-shadow);
     color: inherit;
 }
 
@@ -1622,7 +1965,7 @@ label.form-label {
 .dash-footer-link {
     font-size: 0.8rem;
     font-weight: 500;
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: none;
 }
 
@@ -1633,7 +1976,7 @@ label.form-label {
 }
 
 .dash-footer-link:hover {
-    color: var(--accent-hover);
+    color: var(--accent-text-hover);
 }
 
 .dash-footer-link:hover i {
@@ -1807,7 +2150,7 @@ label.form-label {
 
 .dash-table tbody tr.dash-row-link:hover > td,
 .dash-table tbody tr.dash-row-link:focus-within > td {
-    background-color: #fdf6ef;
+    background-color: var(--surface-accent);
 }
 
 .dash-row-anchor {
@@ -1817,7 +2160,7 @@ label.form-label {
 }
 
 .dash-row-anchor:hover {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .dash-row-anchor:focus-visible {
@@ -1829,14 +2172,14 @@ label.form-label {
 .dash-today-tag {
     font-size: 0.66rem;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     margin-left: 6px;
     text-transform: uppercase;
     letter-spacing: 0.4px;
 }
 
 .dash-overdue-date {
-    color: #b91c1c;
+    color: var(--danger-text);
     font-weight: 700;
 }
 
@@ -1848,8 +2191,8 @@ label.form-label {
     padding: 0 7px;
     border-radius: 8px;
     margin-top: 2px;
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .dash-table tbody td.dash-wrap {
@@ -1869,13 +2212,13 @@ label.form-label {
 }
 
 .dash-qoh-zero {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .dash-qoh-low {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .dash-amount {
@@ -1930,7 +2273,7 @@ label.form-label {
 .dash-modules-toggle:hover,
 .dash-modules-toggle:focus-visible {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
     background-color: var(--card-bg);
 }
 
@@ -1994,8 +2337,8 @@ label.form-label {
 
 .dash-tile:hover,
 .dash-tile:focus-visible {
-    border-color: rgba(230, 126, 34, 0.45);
-    background-color: #fdf6ef;
+    border-color: var(--accent-border-strong);
+    background-color: var(--surface-accent);
     color: inherit;
 }
 
@@ -2006,7 +2349,7 @@ label.form-label {
     width: 34px;
     height: 34px;
     border-radius: 8px;
-    background-color: #f4f5f7;
+    background-color: var(--surface-muted);
     color: var(--text-secondary);
     font-size: 0.85rem;
     flex-shrink: 0;
@@ -2111,14 +2454,14 @@ label.form-label {
 
 /* Line status: shipped by the supplier, not yet received (blue) */
 .po-status-shipped {
-    background-color: rgba(14, 165, 233, 0.14);
-    color: #0369a1;
+    background-color: var(--sky-bg);
+    color: var(--sky-text);
 }
 
 /* Small "Shipped 02 Oct" note under a status badge (admin PO view) */
 .sp-shipped-note {
     font-size: 0.72rem;
-    color: #0369a1;
+    color: var(--sky-text);
     margin-top: 3px;
     white-space: nowrap;
 }
@@ -2129,7 +2472,7 @@ label.form-label {
     font-size: 0.95rem;
     font-weight: 600;
     color: var(--text-primary);
-    background-color: #ffffff;
+    background-color: var(--card-bg);
     border: 1px dashed var(--accent);
     border-radius: var(--border-radius-sm);
     padding: 2px 8px;
@@ -2171,7 +2514,7 @@ label.form-label {
 }
 
 .sp-brand-name {
-    color: #ffffff;
+    color: var(--sidebar-text-hover);
     font-weight: 700;
     font-size: 1.05rem;
 }
@@ -2182,7 +2525,7 @@ label.form-label {
 }
 
 .sp-toggler {
-    color: #ffffff;
+    color: var(--sidebar-text-hover);
     border-color: var(--sidebar-border);
     font-size: 1.1rem;
     padding: 4px 10px;
@@ -2223,7 +2566,7 @@ label.form-label {
 }
 
 .sp-company {
-    color: #ffffff;
+    color: var(--sidebar-text-hover);
     font-size: 0.84rem;
     font-weight: 500;
     max-width: 260px;
@@ -2237,6 +2580,9 @@ label.form-label {
 }
 
 .sp-logout-btn {
+    --bs-btn-active-color: var(--sidebar-text-hover);
+    --bs-btn-active-bg: var(--accent-soft);
+    --bs-btn-active-border-color: var(--accent);
     color: var(--sidebar-text);
     border: 1px solid var(--sidebar-border);
     font-size: 0.8rem;
@@ -2244,7 +2590,7 @@ label.form-label {
 
 .sp-logout-btn:hover,
 .sp-logout-btn:focus {
-    color: #ffffff;
+    color: var(--sidebar-text-hover);
     border-color: var(--accent);
     background-color: var(--accent-soft);
 }
@@ -2325,7 +2671,7 @@ label.form-label {
     padding: 2px 10px;
     border-radius: 10px;
     background-color: var(--accent-soft);
-    color: var(--accent-hover);
+    color: var(--accent-text);
     white-space: nowrap;
 }
 
@@ -2356,18 +2702,18 @@ label.form-label {
 }
 
 .sp-ship-table tbody tr.sp-row-error td {
-    background-color: rgba(239, 68, 68, 0.05);
+    background-color: var(--danger-row);
     border-bottom: none;
 }
 
 .sp-ship-table tbody tr.sp-row-error-detail td {
-    background-color: rgba(239, 68, 68, 0.05);
+    background-color: var(--danger-row);
     padding-top: 0;
 }
 
 .sp-row-error-text {
     font-size: 0.78rem;
-    color: #b91c1c;
+    color: var(--danger-text);
 }
 
 @media (max-width: 991.98px) {
@@ -2453,23 +2799,23 @@ label.form-label {
 
 /* Purchase order stage badges (use together with .po-status-badge) */
 .po-stage-draft {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 .po-stage-sent {
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .po-stage-accepted {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #0d883a;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .po-stage-rejected {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 /* "Locked" hint shown instead of line actions (admin PO view) */
@@ -2515,16 +2861,16 @@ label.form-label {
 }
 
 .sp-banner-sent {
-    border-left-color: #f59e0b;
-    background-color: #fffbeb;
+    border-left-color: var(--warning-line);
+    background-color: var(--warning-notice);
 }
 
 .sp-banner-accepted {
-    border-left-color: #16a34a;
+    border-left-color: var(--success-line);
 }
 
 .sp-banner-rejected {
-    border-left-color: #dc2626;
+    border-left-color: var(--danger-line);
 }
 
 .sp-char-counter {
@@ -2534,7 +2880,7 @@ label.form-label {
 }
 
 .sp-char-counter.sp-char-invalid {
-    color: #b91c1c;
+    color: var(--danger-text);
 }
 
 @media (max-width: 575.98px) {
@@ -2553,47 +2899,47 @@ label.form-label {
    =========================================================================== */
 
 .oo-status-pending {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .oo-status-paid {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 .oo-status-processing {
-    background-color: rgba(99, 102, 241, 0.12);
-    color: #4338ca;
+    background-color: var(--indigo-bg);
+    color: var(--indigo-text);
 }
 
 .oo-status-ready,
 .oo-status-delivery {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .oo-status-completed {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 .oo-status-cancelled {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 /* Online-order reference badge in the Payments list (a link) */
 .payment-ref-online {
-    background-color: rgba(99, 102, 241, 0.12);
-    color: #4338ca;
+    background-color: var(--indigo-bg);
+    color: var(--indigo-text);
     text-decoration: none;
 }
 
 .payment-ref-online:hover,
 .payment-ref-online:focus-visible {
-    background-color: rgba(99, 102, 241, 0.22);
-    color: #3730a3;
+    background-color: var(--indigo-bg-strong);
+    color: var(--indigo-text);
     text-decoration: underline;
 }
 
@@ -2632,8 +2978,8 @@ label.form-label {
 .oo-inline-warning {
     font-size: 0.8rem;
     font-weight: 500;
-    color: #b45309;
-    background-color: rgba(251, 191, 36, 0.15);
+    color: var(--warning-text);
+    background-color: var(--warning-bg);
     border-radius: 8px;
     padding: 4px 10px;
 }
@@ -2652,8 +2998,8 @@ label.form-label {
 }
 
 .oo-notice-warning {
-    border-left-color: #f59e0b;
-    background-color: #fffbeb;
+    border-left-color: var(--warning-line);
+    background-color: var(--warning-notice);
 }
 
 .oo-notice code {
@@ -2668,14 +3014,14 @@ label.form-label {
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 10px;
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
     white-space: nowrap;
     cursor: help;
 }
 
 .oo-check-stripe:focus-visible {
-    outline: 2px solid #b91c1c;
+    outline: 2px solid var(--danger-text);
     outline-offset: 2px;
 }
 
@@ -2687,8 +3033,8 @@ label.form-label {
     font-weight: 600;
     padding: 1px 8px;
     border-radius: 10px;
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
     white-space: nowrap;
 }
 
@@ -2718,13 +3064,13 @@ label.form-label {
 }
 
 .oo-type-parts {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #374151;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 .oo-type-reservation {
-    background-color: rgba(13, 148, 136, 0.12);
-    color: #0f766e;
+    background-color: var(--teal-bg);
+    color: var(--teal-text);
 }
 
 .page-header-title .oo-type-badge {
@@ -2745,17 +3091,17 @@ label.form-label {
     border-radius: 10px;
     font-size: 0.7rem;
     font-weight: 700;
-    background-color: rgba(239, 68, 68, 0.12);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
     white-space: nowrap;
 }
 
 .oo-balance-due {
-    color: #b45309;
+    color: var(--warning-text);
 }
 
 .oo-balance-paid {
-    color: #15803d;
+    color: var(--success-text);
     font-weight: 600;
 }
 
@@ -2770,19 +3116,19 @@ label.form-label {
 }
 
 .oo-tile-pill.oo-tile-pill-reserved {
-    background-color: rgba(13, 148, 136, 0.12);
-    color: #0f766e;
+    background-color: var(--teal-bg);
+    color: var(--teal-text);
 }
 
 .oo-tile-pill.oo-tile-pill-overdue {
-    background-color: rgba(239, 68, 68, 0.12);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 /* Information notice (reservation note on Sales pages) */
 .oo-notice-info {
-    border-left-color: #0d9488;
-    background-color: #f0fdfa;
+    border-left-color: var(--teal-line);
+    background-color: var(--teal-notice);
 }
 
 /* =====================================================================
@@ -2802,8 +3148,8 @@ label.form-label {
     border-radius: 10px;
     font-size: 0.68rem;
     font-weight: 600;
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
     white-space: nowrap;
 }
 
@@ -2814,8 +3160,8 @@ label.form-label {
     border-radius: 10px;
     font-size: 0.7rem;
     font-weight: 600;
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
     white-space: nowrap;
 }
 
@@ -2825,8 +3171,8 @@ label.form-label {
     align-items: flex-start;
     border-radius: var(--border-radius-lg);
     border: 1px solid var(--border-color);
-    border-left: 4px solid #f59e0b;
-    background-color: #fffbeb;
+    border-left: 4px solid var(--warning-line);
+    background-color: var(--warning-notice);
     padding: 14px 18px;
     margin-bottom: 20px;
     font-size: 0.875rem;
@@ -2834,12 +3180,12 @@ label.form-label {
 
 .appt-confirm-notice > i {
     margin-top: 3px;
-    color: #b45309;
+    color: var(--warning-text);
 }
 
 .oo-tile-pill.appt-tile-pill-confirm {
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 /* =====================================================================
@@ -2848,18 +3194,18 @@ label.form-label {
    warning and the dashboard "pending" pill.
    ===================================================================== */
 .sa-status-pending {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .sa-status-approved {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .sa-status-rejected {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .page-header-title .po-status-badge {
@@ -2884,26 +3230,26 @@ label.form-label {
 }
 
 .sa-notice-approved {
-    border-left-color: #22c55e;
-    background-color: #f0fdf4;
+    border-left-color: var(--success-line);
+    background-color: var(--success-notice);
 }
 
 .sa-notice-approved > i {
-    color: #15803d;
+    color: var(--success-text);
 }
 
 .sa-notice-rejected {
-    border-left-color: #ef4444;
-    background-color: #fef2f2;
+    border-left-color: var(--danger-line);
+    background-color: var(--danger-notice);
 }
 
 .sa-notice-rejected > i {
-    color: #b91c1c;
+    color: var(--danger-text);
 }
 
 .sa-inline-warning {
     font-size: 0.85rem;
-    color: #b45309;
+    color: var(--warning-text);
 }
 
 .sa-products-text {
@@ -2912,8 +3258,8 @@ label.form-label {
 }
 
 .oo-tile-pill.sa-tile-pill-pending {
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 
@@ -2923,28 +3269,28 @@ label.form-label {
    cancelled reservation.
    ===================================================================== */
 .ra-status-pending {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .ra-status-approved {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .ra-status-paid {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 .ra-status-rejected {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .ra-status-expired {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 .oo-refund-list {
@@ -3007,7 +3353,7 @@ label.form-label {
     padding: 14px 16px;
     border-radius: var(--border-radius);
     background-color: var(--accent-soft);
-    border: 1px solid rgba(230, 126, 34, 0.2);
+    border: 1px solid var(--accent-border);
 }
 
 .payment-context-grid {
@@ -3034,7 +3380,7 @@ label.form-label {
 }
 
 .payment-context-remaining {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .pay-status-badge {
@@ -3046,9 +3392,9 @@ label.form-label {
     white-space: nowrap;
 }
 
-.pay-status-unpaid { background: rgba(220, 38, 38, 0.1); color: #b91c1c; }
-.pay-status-partially-paid { background: rgba(251, 191, 36, 0.18); color: #b45309; }
-.pay-status-paid { background: rgba(22, 163, 74, 0.12); color: #15803d; }
+.pay-status-unpaid { background: var(--danger-bg); color: var(--danger-text); }
+.pay-status-partially-paid { background: var(--warning-bg); color: var(--warning-text); }
+.pay-status-paid { background: var(--success-bg); color: var(--success-text); }
 
 
 /* ===========================================================================
@@ -3127,7 +3473,7 @@ label.form-label {
     right: 0;
     max-height: 280px;
     overflow-y: auto;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--float-shadow);
 }
 
 .customer-results .list-group-item.active .text-muted {
@@ -3171,7 +3517,7 @@ label.form-label {
     display: inline-block;
     margin-left: 8px;
     font-weight: 600;
-    color: var(--accent-hover);
+    color: var(--accent-text);
 }
 
 .ep-form-hint {
@@ -3204,7 +3550,7 @@ label.form-label {
 }
 
 .ep-clock-card.ep-clock-open {
-    border-left-color: #16a34a;
+    border-left-color: var(--success-line);
 }
 
 .ep-clock-row {
@@ -3224,7 +3570,7 @@ label.form-label {
 
 .ep-clock-dot {
     font-size: 0.6rem;
-    color: #16a34a;
+    color: var(--success-line);
     vertical-align: middle;
 }
 
@@ -3241,7 +3587,7 @@ label.form-label {
 
 /* Tables */
 .ep-table tbody tr.ep-row-open td {
-    background-color: rgba(22, 163, 74, 0.07);
+    background-color: var(--success-row);
 }
 
 .ep-table tbody tr.ep-row-current td {
@@ -3264,19 +3610,19 @@ label.form-label {
 }
 
 .ep-open-badge {
-    background-color: rgba(22, 163, 74, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .ep-current-badge {
     margin-left: 6px;
     background-color: var(--accent-soft);
-    color: var(--accent-hover);
+    color: var(--accent-text);
 }
 
 .ep-capped-note {
     font-size: 0.72rem;
-    color: #b45309;
+    color: var(--warning-text);
     white-space: normal;
 }
 
@@ -3291,23 +3637,23 @@ label.form-label {
 }
 
 .ep-leave-applied {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .ep-leave-approved {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .ep-leave-rejected {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .ep-leave-cancelled {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 /* Empty states */
@@ -3428,7 +3774,7 @@ label.form-label {
 }
 
 .ep-sale-tabs .nav-link.active {
-    color: var(--accent-hover);
+    color: var(--accent-text);
     font-weight: 600;
 }
 
@@ -3481,18 +3827,18 @@ label.form-label {
     padding: 2px 10px;
     border-radius: 10px;
     vertical-align: middle;
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .ep-sale-part-paid {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .ep-sale-paid {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .ep-part-line {
@@ -3551,13 +3897,13 @@ label.form-label {
 }
 
 .emp-flag-yes {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .emp-flag-no {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 /* Employee edit: Portal Access card */
@@ -3567,8 +3913,8 @@ label.form-label {
     font-weight: 600;
     padding: 3px 10px;
     border-radius: 10px;
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .emp-portal-text {
@@ -3593,13 +3939,13 @@ label.form-label {
 }
 
 .emp-list-badge-portal {
-    background-color: rgba(59, 130, 246, 0.12);
-    color: #1d4ed8;
+    background-color: var(--info-bg);
+    color: var(--info-text);
 }
 
 .emp-list-badge-leave {
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 /* Employee Leaves list */
@@ -3626,23 +3972,23 @@ label.form-label {
 }
 
 .el-status-applied {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .el-status-approved {
-    background-color: rgba(34, 197, 94, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .el-status-rejected {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #b91c1c;
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .el-status-cancelled {
-    background-color: rgba(107, 114, 128, 0.12);
-    color: #4b5563;
+    background-color: var(--neutral-bg);
+    color: var(--neutral-text);
 }
 
 /* Attendance */
@@ -3674,13 +4020,13 @@ label.form-label {
 }
 
 .att-flag-open {
-    background-color: rgba(22, 163, 74, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }
 
 .att-flag-capped {
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .att-summary-grid {
@@ -3706,16 +4052,16 @@ label.form-label {
 }
 
 .admin-table tbody tr.att-row-open td {
-    background-color: rgba(22, 163, 74, 0.06);
+    background-color: var(--success-row);
 }
 
 /* Dashboard pills (used with .oo-tile-pill) */
 .oo-tile-pill.emp-tile-pill-leave {
-    background-color: rgba(251, 191, 36, 0.18);
-    color: #b45309;
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .oo-tile-pill.emp-tile-pill-open {
-    background-color: rgba(22, 163, 74, 0.12);
-    color: #15803d;
+    background-color: var(--success-bg);
+    color: var(--success-text);
 }

@@ -368,12 +368,12 @@
         <div class="col-md-4">
             <div class="p-3 rounded"
                  style="background:var(--accent-soft);
-                        border:1px solid rgba(230,126,34,0.2);">
+                        border:1px solid var(--accent-border);">
                 <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;
                             letter-spacing:0.4px;color:var(--text-muted);margin-bottom:4px;">
                     Grand Total
                 </div>
-                <div style="font-size:1rem;font-weight:700;color:var(--accent);">
+                <div style="font-size:1rem;font-weight:700;color:var(--accent-text);">
                     Rs. {{ '%.2f' | format(appt_total | float) }}
                 </div>
             </div>
@@ -398,13 +398,13 @@
         {% if not can_pay %}
             <span class="btn btn-sm btn-outline-secondary disabled"
                   title="{{ 'Confirm the appointment first.' if is_pending else 'Cannot add payment to a ' ~ appt_status ~ ' appointment' }}"
-                  style="pointer-events:none;opacity:0.65;">
+                  style="pointer-events:none;">
                 <i class="fa-solid fa-plus me-1"></i>Add Payment
             </span>
         {% elif appt_remaining <= 0.001 %}
             <span class="btn btn-sm btn-outline-secondary disabled"
                   title="This appointment has already been fully paid"
-                  style="pointer-events:none;opacity:0.65;">
+                  style="pointer-events:none;">
                 <i class="fa-solid fa-plus me-1"></i>Add Payment
             </span>
         {% else %}
@@ -430,9 +430,9 @@
             </div>
         </div>
         <div class="col-md-4">
-            <div class="p-3 rounded" style="background:var(--accent-soft);border:1px solid rgba(230,126,34,0.2);">
+            <div class="p-3 rounded" style="background:var(--accent-soft);border:1px solid var(--accent-border);">
                 <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.4px;color:var(--text-muted);margin-bottom:4px;">Remaining Balance</div>
-                <div style="font-size:1rem;font-weight:700;color:var(--accent);">Rs. {{ '%.2f' | format(appt_remaining | float) }}</div>
+                <div style="font-size:1rem;font-weight:700;color:var(--accent-text);">Rs. {{ '%.2f' | format(appt_remaining | float) }}</div>
             </div>
         </div>
     </div>
