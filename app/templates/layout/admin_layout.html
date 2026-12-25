@@ -286,6 +286,7 @@
             </div>
 
             <div class="header-right">
+                {% include 'components/theme_toggle.html' %}
                 <div class="header-user">
                     <i class="fa-solid fa-circle-user"></i>
                     <span>{{ session.get('user_email', 'Admin') }}</span>

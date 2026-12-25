@@ -6,8 +6,8 @@
 (function () {
     'use strict';
 
-    // Fallback colours. The live values are read from the .dash CSS custom
-    // properties in admin.css, which mirror the .appt-status-* badge colours.
+    // Fallback colours. The live values are the --dash-* CSS variables in
+    // admin.css, which have a light and a dark value.
     var FALLBACK_SERIES = {
         moto:  '#e67e22',
         parts: '#1d4ed8'
@@ -179,7 +179,7 @@
             };
         }
 
-        new Chart(canvas, {
+        return new Chart(canvas, {
             type: 'line',
             data: {
                 labels: data.months,
@@ -209,9 +209,9 @@
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: theme.textPrimary,
-                        titleColor: '#ffffff',
-                        bodyColor: '#ffffff',
+                        backgroundColor: theme.tooltipBg,
+                        titleColor: theme.tooltipText,
+                        bodyColor: theme.tooltipText,
                         titleFont: { family: theme.font, weight: '600', size: 12 },
                         bodyFont: { family: theme.font, size: 12 },
                         padding: 10,
@@ -297,7 +297,7 @@
                 borderWidth: 0
             };
 
-        new Chart(canvas, {
+        return new Chart(canvas, {
             type: 'doughnut',
             data: {
                 labels: total > 0 ? labels : ['No appointments'],
@@ -312,7 +312,8 @@
                     legend: { display: false },
                     tooltip: {
                         enabled: total > 0,
-                        backgroundColor: theme.textPrimary,
+                        backgroundColor: theme.tooltipBg,
+                        bodyColor: theme.tooltipText,
                         bodyFont: { family: theme.font, size: 12 },
                         padding: 10,
                         cornerRadius: 8,
@@ -331,6 +332,29 @@
             },
             plugins: [centerTextPlugin(total, theme.font, theme.textPrimary, theme.textMuted)]
         });
+    }
+
+    // -------------------------------------------------------------------------
+    // Colours and fonts of the current theme, light or dark
+    // -------------------------------------------------------------------------
+    function readTheme(root) {
+        var status = {};
+        Object.keys(FALLBACK_STATUS).forEach(function (name) {
+            status[name] = cssVar(root, '--dash-status-' + slug(name), FALLBACK_STATUS[name]);
+        });
+
+        return {
+            moto:        cssVar(root, '--dash-series-moto', FALLBACK_SERIES.moto),
+            parts:       cssVar(root, '--dash-series-parts', FALLBACK_SERIES.parts),
+            status:      status,
+            cardBg:      cssVar(root, '--card-bg', '#ffffff'),
+            border:      cssVar(root, '--border-color', '#e5e7eb'),
+            textPrimary: cssVar(root, '--text-primary', '#1a2332'),
+            textMuted:   cssVar(root, '--text-muted', '#5f6876'),
+            tooltipBg:   cssVar(root, '--dash-tooltip-bg', '#1a2332'),
+            tooltipText: cssVar(root, '--dash-tooltip-text', '#ffffff'),
+            font:        cssVar(root, '--font-family', 'Inter, sans-serif')
+        };
     }
 
     // -------------------------------------------------------------------------
@@ -357,28 +381,22 @@
             return;
         }
 
-        var status = {};
-        Object.keys(FALLBACK_STATUS).forEach(function (name) {
-            status[name] = cssVar(root, '--dash-status-' + slug(name), FALLBACK_STATUS[name]);
-        });
-
-        var theme = {
-            moto:        cssVar(root, '--dash-series-moto', FALLBACK_SERIES.moto),
-            parts:       cssVar(root, '--dash-series-parts', FALLBACK_SERIES.parts),
-            status:      status,
-            cardBg:      cssVar(root, '--card-bg', '#ffffff'),
-            border:      cssVar(root, '--border-color', '#e5e7eb'),
-            textPrimary: cssVar(root, '--text-primary', '#1a2332'),
-            textMuted:   cssVar(root, '--text-muted', '#9ca3af'),
-            font:        cssVar(root, '--font-family', 'Inter, sans-serif')
-        };
+        var theme = readTheme(root);
 
         Chart.defaults.font.family = theme.font;
         if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             Chart.defaults.animation = false;
         }
 
-        initSalesChart(data, theme);
-        initStatusChart(data, theme);
+        var charts = [initSalesChart(data, theme), initStatusChart(data, theme)];
+
+        // A canvas keeps the colours it was drawn with: draw both charts again after a theme
+        // change (admin.js), at once, so that a printed page has them too (Task 71).
+        window.addEventListener('themechange', function () {
+            Chart.defaults.animation = false;
+            charts.forEach(function (chart) { if (chart) chart.destroy(); });
+            theme = readTheme(root);
+            charts = [initSalesChart(data, theme), initStatusChart(data, theme)];
+        });
     });
 })();

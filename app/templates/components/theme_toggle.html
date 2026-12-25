@@ -1,0 +1,13 @@
+{#
+  components/theme_toggle.html
+  Dark mode button (Task 71), used in the Admin header, the top bar of both portals and the
+  login pages. Usage: {% include 'components/theme_toggle.html' %}
+
+  admin.js switches the theme and keeps aria-pressed up to date. The stylesheet shows the moon
+  in light mode and the sun in dark mode, so the right icon is there from the first paint.
+#}
+<button type="button" class="theme-toggle" data-theme-toggle
+        aria-label="Dark mode" aria-pressed="false" title="Dark mode">
+    <i class="fa-solid fa-moon theme-icon-moon" aria-hidden="true"></i>
+    <i class="fa-solid fa-sun theme-icon-sun" aria-hidden="true"></i>
+</button>
