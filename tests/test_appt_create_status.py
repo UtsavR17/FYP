@@ -7,6 +7,7 @@ Run from the repo root:  venv/Scripts/python -W ignore tests/test_appt_create_st
 """
 import re
 import unittest
+from datetime import timedelta
 
 from harness import APP, Base, url  # noqa: F401
 
@@ -14,6 +15,8 @@ import app.modules.appointment.routes as appt  # noqa: E402
 
 ALL_STATUSES = ('Pending', 'Confirmed', 'In Progress', 'Completed', 'Cancelled', 'No Show')
 CREATE_OK = ('Pending', 'Confirmed')
+# A new date must be tomorrow or later and not a Sunday (Task 74).
+DAY = next(d for d in (appt.today_mauritius() + timedelta(days=n) for n in (2, 3)) if d.weekday() != 6).isoformat()
 REFUSED = 'New appointments can only start as Pending or Confirmed.'
 TABLE = {
     'Pending':     ('Confirmed', 'Cancelled'),
@@ -48,7 +51,7 @@ class CreateBase(Base):
 
     def create(self, status, employee='2'):
         return self.post(url('appointment.create'), {
-            'Customer_bike_BikeID': '5', 'Employee_EmployeeID': employee, 'Appointment_Date': '2026-12-15',
+            'Customer_bike_BikeID': '5', 'Employee_EmployeeID': employee, 'Appointment_Date': DAY,
             'Appointment_time': '10:00', 'AppointmentType': 'Service', 'Status': status})
 
 
@@ -118,7 +121,7 @@ class EditUnchanged(CreateBase):
     def make(self, appt_id, status):
         self.db.tables['Appointment'].append({
             'AppointmentID': appt_id, 'Customer_bike_BikeID': 5, 'Employee_EmployeeID': 2,
-            'Appointment_Date': '2026-12-15', 'Appointment_time': '10:00:00', 'AppointmentType': 'Service',
+            'Appointment_Date': DAY, 'Appointment_time': '10:00:00', 'AppointmentType': 'Service',
             'Status': status})
 
     def test_transition_table_unchanged(self):
@@ -133,7 +136,7 @@ class EditUnchanged(CreateBase):
     def test_edit_can_move_to_in_progress(self):
         self.make(1, 'Confirmed')
         r, _, _ = self.post(url('appointment.edit', appt_id=1), {
-            'Employee_EmployeeID': '2', 'Appointment_Date': '2026-12-15', 'Appointment_time': '10:00',
+            'Employee_EmployeeID': '2', 'Appointment_Date': DAY, 'Appointment_time': '10:00',
             'AppointmentType': 'Service', 'Status': 'In Progress', 'expected_status': 'Confirmed'})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.rows('Appointment', AppointmentID=1)[0]['Status'], 'In Progress')

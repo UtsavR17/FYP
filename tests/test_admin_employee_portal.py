@@ -62,7 +62,7 @@ def tables():
              'EndDate': iso(t - timedelta(days=8)), 'Reason': None, 'Status': 'Approved',
              'AppliedAt': '2026-11-01T08:00:00+00:00', 'Created_By': 'x@y'},
             {'LeaveID': 3, 'Employee_EmployeeID': 4, 'LeaveType': 'Personal', 'StartDate': iso(t),
-             'EndDate': iso(t), 'Reason': None, 'Status': 'Rejected',
+             'EndDate': iso(t + timedelta(days=2)), 'Reason': None, 'Status': 'Rejected',
              'AppliedAt': '2026-11-02T08:00:00+00:00', 'Created_By': 'x@y'},
         ],
         'Attendance': [],
@@ -795,6 +795,12 @@ class CloseShiftTests(AdminBase):
 # 6. APPOINTMENT LEAVE WARNING
 # =============================================================================
 
+def open_day(days):
+    """The day that many days ahead, or the next one when it is a Sunday (closed, Task 74)."""
+    day = today() + timedelta(days=days)
+    return day + timedelta(days=1) if day.weekday() == 6 else day
+
+
 def appointment_form(emp_id, day, **kw):
     data = {'Customer_bike_BikeID': '1', 'Employee_EmployeeID': str(emp_id), 'Appointment_Date': iso(day),
             'Appointment_time': '10:00', 'AppointmentType': 'Service', 'Status': 'Confirmed'}
@@ -804,7 +810,7 @@ def appointment_form(emp_id, day, **kw):
 
 class AppointmentWarningTests(AdminBase):
     def test_create_on_leave_day_saves_with_warning(self):
-        day = today() + timedelta(days=1)
+        day = open_day(1)
         r, flashes = self.flashes_after('/appointments/create', appointment_form(1, day))
         self.assertIn('Appointment was created successfully.', flashes)
         self.assertIn(f'Note: Mia Mechanic has applied for leave on {day:%d %b %Y}.', flashes)
@@ -812,25 +818,25 @@ class AppointmentWarningTests(AdminBase):
         self.assertEqual(len(self.log_ops('Leave_Request')), 1)
 
     def test_no_leave_no_warning(self):
-        day = today() + timedelta(days=10)
+        day = open_day(10)
         r, flashes = self.flashes_after('/appointments/create', appointment_form(1, day))
         self.assertEqual(flashes, ['Appointment was created successfully.'])
-        r, flashes = self.flashes_after('/appointments/create', appointment_form(4, today()))   # Rejected leave
+        r, flashes = self.flashes_after('/appointments/create', appointment_form(4, open_day(1)))   # Rejected leave
         self.assertEqual(flashes, ['Appointment was created successfully.'])
 
     def test_edit_on_leave_day_saves_with_warning(self):
-        day = today() + timedelta(days=1)
+        day = open_day(1)
         r, flashes = self.flashes_after('/appointments/edit/1', appointment_form(1, day, expected_status='Confirmed'))
         self.assertIn('Appointment 1 was updated successfully.', flashes)
         self.assertIn(f'Note: Mia Mechanic has applied for leave on {day:%d %b %Y}.', flashes)
         self.assertEqual(self.rows('Appointment', AppointmentID=1)[0]['Employee_EmployeeID'], 1)
 
     def test_validation_and_failures_unchanged(self):
-        r, body, flashes = self.post('/appointments/create', appointment_form('', today()))
+        r, body, flashes = self.post('/appointments/create', appointment_form('', open_day(1)))
         self.assertIn('Employee is required.', body)
         self.assertEqual(self.log_ops('Leave_Request'), [])
         self.db.fail_tables.add('Leave_Request')
-        r, flashes = self.flashes_after('/appointments/create', appointment_form(1, today() + timedelta(days=1)))
+        r, flashes = self.flashes_after('/appointments/create', appointment_form(1, open_day(1)))
         self.assertEqual(flashes, ['Appointment was created successfully.'])
 
 

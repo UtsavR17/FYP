@@ -503,6 +503,8 @@ def admin_checks(ids):
 
     # C6 appointment leave warning
     leave_day = d + timedelta(days=30)
+    if leave_day.weekday() == 6:                    # closed on Sundays (Task 74); the leave covers day 31 too
+        leave_day += timedelta(days=1)
     flashes = post('/appointments/create', {
         'Customer_bike_BikeID': str(ids['bike']), 'Employee_EmployeeID': str(ids['N']),
         'Appointment_Date': leave_day.isoformat(), 'Appointment_time': '11:00',

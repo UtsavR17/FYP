@@ -6,10 +6,11 @@ from app.supabase_client import supabase
 from app.utils.pagination import paginate
 from app.utils.flash_messages import flash_success, flash_error, flash_warning
 from app.utils.validators import required_fields, is_positive_integer
-from datetime import date as date_type
+from datetime import date as date_type, timedelta
 from app.utils.text import norm
 from app.utils.ids import parse_id_query
 from app.modules.payment.routes import PAYABLE_APPOINTMENT_STATUSES, _is_online_payment
+from app.modules.online_order.routes import today_mauritius
 
 
 # -- Predefined option lists -----------------------
@@ -63,6 +64,8 @@ CONFIRM_FIRST_MSG = 'Confirm the appointment first.'
 EMPLOYEE_REQUIRED_STATUSES = ('Confirmed', 'In Progress', 'Completed', 'No Show')
 EMPLOYEE_REQUIRED_MSG = 'Assign an employee before confirming or progressing this appointment.'
 UNASSIGNED_LABEL = 'Unassigned'
+# Same rule and wording as the online booking page of the shop.
+CLOSED_SUNDAY_MSG = 'The workshop is closed on Sundays. Please choose another day.'
 APPOINTMENT_CHANGED_MSG = 'This appointment has changed. Refresh and try again.'
 
 # List filters (whitelisted).
@@ -170,6 +173,36 @@ def _validate_date(raw_value, field_label):
         return value, None
     except ValueError:
         return None, f'{field_label} must be a valid date.'
+
+
+def _first_bookable_day():
+    """The earliest day an appointment can be booked for or moved to: tomorrow in Mauritius, or Monday
+    when tomorrow is a Sunday."""
+    day = today_mauritius() + timedelta(days=1)
+    return day + timedelta(days=1) if _is_sunday(day) else day
+
+
+def _is_sunday(day):
+    return day.weekday() == 6
+
+
+def _validate_booking_date(raw_value, stored=None):
+    """
+    The date of a new or edited appointment (Task 74): tomorrow or later, Mauritius time, and not a Sunday.
+    The stored date is always accepted, so an appointment of today, earlier or a Sunday can still be
+    confirmed, completed or cancelled. Returns (date_str_or_None, error_or_None).
+    """
+    value, error = _validate_date(raw_value, 'Appointment Date')
+    if error:
+        return None, error
+    day = date_type.fromisoformat(value)
+    if stored and day.isoformat() == str(stored):
+        return value, None
+    if day <= today_mauritius():
+        return None, f'Appointment Date must be tomorrow or later (from {_first_bookable_day():%a %d %b %Y}).'
+    if _is_sunday(day):
+        return None, CLOSED_SUNDAY_MSG
+    return value, None
 
 
 def _validate_time(raw_value):
@@ -396,7 +429,7 @@ def create():
             except ValueError:
                 errors['Employee_EmployeeID'] = 'Please select a valid employee.'
 
-        appt_date, date_err = _validate_date(date_raw, 'Appointment Date')
+        appt_date, date_err = _validate_booking_date(date_raw)
         if date_err:
             errors['Appointment_Date'] = date_err
 
@@ -438,6 +471,7 @@ def create():
         bike_options=bike_options,
         employee_options=employee_options,
         type_options=APPOINTMENT_TYPE_OPTIONS,
+        min_date=_first_bookable_day().isoformat(),
         status_options=CREATE_STATUS_OPTIONS
     )
 
@@ -484,7 +518,7 @@ def edit(appt_id):
             except ValueError:
                 errors['Employee_EmployeeID'] = 'Please select a valid employee.'
 
-        appt_date, date_err = _validate_date(date_raw, 'Appointment Date')
+        appt_date, date_err = _validate_booking_date(date_raw, record.get('Appointment_Date'))
         if date_err:
             errors['Appointment_Date'] = date_err
 
@@ -561,6 +595,7 @@ def edit(appt_id):
         type_options=APPOINTMENT_TYPE_OPTIONS,
         status_options=status_choices(previous_status),
         employee_required_statuses=EMPLOYEE_REQUIRED_STATUSES,
+        min_date=_first_bookable_day().isoformat(),
     )
 
 
@@ -616,7 +651,7 @@ def confirm(appt_id):
     appt_type = (form.get('AppointmentType') or '').strip()
     if appt_type not in VALID_TYPES:
         errors['AppointmentType'] = 'Please select a valid appointment type.'
-    appt_date, date_err = _validate_date(form.get('Appointment_Date'), 'Appointment Date')
+    appt_date, date_err = _validate_booking_date(form.get('Appointment_Date'), record.get('Appointment_Date'))
     if date_err:
         errors['Appointment_Date'] = date_err
     appt_time, time_err = _validate_time(form.get('Appointment_time'))
@@ -849,6 +884,7 @@ def _render_view(appt_id, record, confirm_form=None, confirm_errors=None):
         is_pending=appt_status == 'Pending',
         confirm_form=confirm_form or _confirm_defaults(record),
         confirm_errors=confirm_errors or {},
+        min_date=_first_bookable_day().isoformat(),
         employee_options=_employee_options() if appt_status == 'Pending' else [],
         type_options=APPOINTMENT_TYPE_OPTIONS,
         is_unassigned=emp_id is None,
