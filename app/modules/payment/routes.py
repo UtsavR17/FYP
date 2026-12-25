@@ -48,12 +48,13 @@ STOCK_REFUSED_ADVICE = ('Nothing was saved. If the stock cannot be supplied, ope
                         'and delete it, then record a new sale with the quantity available.')
 ITEMS_SHOWN = 3
 
-# The payment_sale_limit trigger (docs/payment_overpay_guard.sql) refuses a payment that would pay a
-# sale more than its total. The form checks this first, so it only happens when somebody else paid
-# or edited the sale after that check. The detail of the error says what is left.
-SALE_OVERPAID = 'SALE_OVERPAID'
-SALE_OVERPAID_MSG = ('Nothing was saved: the balance of this sale changed in the meantime. '
-                     '{detail} Check the payments of the sale before trying again.')
+# Two triggers refuse a payment that would pay a sale more than its total or an appointment more
+# than its bill (docs/payment_overpay_guard.sql, docs/task73_appointment_payment_limit.sql). The form
+# checks this first, so it only happens when somebody else paid or edited the sale or appointment
+# after that check. The detail of the error says what is left.
+OVERPAID_ERRORS = {'SALE_OVERPAID': 'sale', 'APPOINTMENT_OVERPAID': 'appointment'}
+OVERPAID_MSG = ('Nothing was saved: the balance of this {noun} changed in the meantime. '
+                '{detail} Check the payments of the {noun} before trying again.')
 
 PAYMENT_TYPE_HELP = (
     'Full Payment settles the whole remaining balance. Deposit is a first, partial payment. '
@@ -522,13 +523,14 @@ def _stock_refusal(error):
 
 
 def _overpaid_refusal(error):
-    """Message for a payment refused by the payment_sale_limit trigger, or None for any other error."""
+    """Message for a payment refused by one of the two overpayment triggers, or None for any other error."""
     message = getattr(error, 'message', None)
-    if (message if isinstance(message, str) else str(error)).strip() != SALE_OVERPAID:
+    noun = OVERPAID_ERRORS.get((message if isinstance(message, str) else str(error)).strip())
+    if noun is None:
         return None
     detail = getattr(error, 'details', None)
     detail = detail.strip() if isinstance(detail, str) else ''
-    return ' '.join(SALE_OVERPAID_MSG.format(detail=detail).split())
+    return ' '.join(OVERPAID_MSG.format(noun=noun, detail=detail).split())
 
 
 def _plural(count, word):
