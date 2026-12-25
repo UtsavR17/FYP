@@ -6,6 +6,7 @@ Run from the repo root:  venv/Scripts/python -W ignore tests/test_fix3.py
 """
 import re
 import unittest
+from datetime import timedelta
 
 from harness import APP, Base, url
 
@@ -21,6 +22,8 @@ TABLE = {
 REFUSED = 'This status change is not allowed.'
 CHANGED = 'This appointment has changed. Refresh and try again.'
 CONFIRM_FIRST = 'Confirm the appointment first.'
+# A new date must be tomorrow or later and not a Sunday (Task 74).
+NEW_DAY = next(d for d in (appt.today_mauritius() + timedelta(days=n) for n in (2, 3)) if d.weekday() != 6).isoformat()
 
 
 def tables():
@@ -71,7 +74,7 @@ class Fix3Base(Base):
         return self.post(url('appointment.edit', appt_id=appt_id), data)
 
     def confirm(self, appt_id, **form):
-        data = {'Employee_EmployeeID': '2', 'AppointmentType': 'Repair', 'Appointment_Date': '2026-11-22',
+        data = {'Employee_EmployeeID': '2', 'AppointmentType': 'Repair', 'Appointment_Date': NEW_DAY,
                 'Appointment_time': '10:30'}
         data.update(form)
         return self.post(url('appointment.confirm', appt_id=appt_id), data)
@@ -171,7 +174,7 @@ class C1Confirm(Fix3Base):
         self.assertEqual(flashes, [])
         self.assertEqual(self.status(1), 'Pending')
         self.assertRegex(page, r'<option\s+value="Inspection"\s+selected')    # values kept
-        self.assertIn('value="2026-11-22"', page)
+        self.assertIn(f'value="{NEW_DAY}"', page)
 
     def test_confirm_with_invalid_employee(self):
         for bad in ('99', 'abc'):
@@ -192,7 +195,7 @@ class C1Confirm(Fix3Base):
         row = self.rows('Appointment', AppointmentID=1)[0]
         self.assertEqual((row['Status'], row['Employee_EmployeeID'], row['AppointmentType'],
                           row['Appointment_Date'], row['Appointment_time'], row['Customer_bike_BikeID']),
-                         ('Confirmed', 2, 'Repair', '2026-11-22', '10:30', 5))
+                         ('Confirmed', 2, 'Repair', NEW_DAY, '10:30', 5))
 
     def test_confirm_race_with_customer_cancel(self):
         self.db.before_update['Appointment'] = lambda db: db.tables['Appointment'][0].update(Status='Cancelled')
@@ -297,7 +300,7 @@ class B1BikeLocked(Fix3Base):
         _, page = self.get(url('appointment.create'))
         self.assertIn('name="Customer_bike_BikeID"', page)
         r, _, flashes = self.post(url('appointment.create'), {
-            'Customer_bike_BikeID': '6', 'Employee_EmployeeID': '2', 'Appointment_Date': '2026-11-25',
+            'Customer_bike_BikeID': '6', 'Employee_EmployeeID': '2', 'Appointment_Date': NEW_DAY,
             'Appointment_time': '11:00', 'AppointmentType': 'Service', 'Status': 'Pending'})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.db.tables['Appointment'][-1]['Customer_bike_BikeID'], 6)

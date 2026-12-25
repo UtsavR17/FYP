@@ -91,7 +91,8 @@
                     label     = 'Appointment Date',
                     value     = form_data.get('Appointment_Date', ''),
                     required  = True,
-                    error     = errors.get('Appointment_Date', '')
+                    error     = errors.get('Appointment_Date', ''),
+                    min       = min_date
                 ) }}
             </div>
             <div class="col-md-3">

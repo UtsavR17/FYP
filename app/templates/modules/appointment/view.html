@@ -137,7 +137,8 @@
                     label    = 'Appointment Date',
                     value    = confirm_form.get('Appointment_Date', ''),
                     required = True,
-                    error    = confirm_errors.get('Appointment_Date', '')
+                    error    = confirm_errors.get('Appointment_Date', ''),
+                    min      = min_date
                 ) }}
             </div>
             <div class="col-md-4">
