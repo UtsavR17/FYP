@@ -1,9 +1,9 @@
 """
 Employee Portal: parts used on a job (docs/employee_job_parts.sql).
 
-Reads the job_parts and my_job_parts views; parts are added only through add_my_job_part, which
-checks everything again. A mechanic cannot lower a quantity or remove a part: admins correct
-mistakes in the Admin Panel.
+Reads the job_parts and my_job_parts views. Parts change only through add_my_job_part and
+remove_my_job_part, which enforce every rule: own open job, quantity within the stock, and no removal
+that takes the bill below what is paid. No price is read or sent: the database uses its own.
 """
 from app.modules.employee_portal.sales import _read_all, parse_id
 from app.modules.employee_portal.services import JOB_COLUMNS, NOT_LINKED_MSG
@@ -16,25 +16,32 @@ MAX_QUANTITY = 1000
 PART_REQUIRED = 'Please choose a part.'
 QUANTITY_MSG = f'The quantity must be a whole number from 1 to {MAX_QUANTITY}.'
 SAVED_MSG = 'The part was added. This job now has {quantity} of it.'
-# No clear answer from the database: the part may or may not have been saved
-UNKNOWN_MSG = 'It is not clear whether the part was added. Check the list before you try again.'
+REMOVED_MSG = 'The part was removed from this job.'
+# No clear answer from the database: the change may or may not have been saved
+UNKNOWN_MSG = 'It is not clear whether the parts were changed. Check the list before you try again.'
 JOB_NOT_FOUND_MSG = 'This job was not found, or it is no longer yours.'
 
 # Errors that end the visit: the employee is sent back to the Jobs page
 LEAVE_ERRORS = {
     'NOT_EMPLOYEE':   NOT_LINKED_MSG,
-    'NOT_A_MECHANIC': 'Only staff who take appointments can add parts.',
+    'NOT_A_MECHANIC': 'Only staff who take appointments can change the parts of a job.',
     'JOB_NOT_FOUND':  JOB_NOT_FOUND_MSG,
 }
-# Errors shown on the form: code -> (field, message)
+# Errors shown on the add form: code -> (field, message)
 FORM_ERRORS = {
-    'JOB_CLOSED':         ('', 'Parts can only be added while the job is Confirmed or In Progress. '
-                               'Nothing was added.'),
+    'JOB_CLOSED':         ('', 'Parts can only be changed while the job is Confirmed or In Progress. '
+                               'Nothing was changed.'),
     'PARTS_CHANGED':      ('part', 'The parts of this job changed in the meantime. Nothing was added now: '
                                    'check the list, then try again if it is still needed.'),
     'PART_NOT_FOUND':     ('part', 'This part no longer exists. Please choose another one.'),
     'INVALID_QUANTITY':   ('quantity', QUANTITY_MSG),
     'INSUFFICIENT_STOCK': ('quantity', 'There is not enough of this part in stock.'),
+}
+REMOVE_ERRORS = {
+    'JOB_CLOSED':      FORM_ERRORS['JOB_CLOSED'][1],
+    'PARTS_CHANGED':   'The parts of this job changed in the meantime. Nothing was removed now: check the list.',
+    'BILL_BELOW_PAID': 'This part cannot be removed: the bill would fall below the amount the customer has '
+                       'already paid. Ask an admin.',
 }
 
 
@@ -66,13 +73,18 @@ def get_choices(client, lines):
     return list(groups.items())
 
 
+def parse_part(raw):
+    """'12:3' (part and the quantity the page showed) -> (12, 3), or (None, None)."""
+    stock, _, shown = (raw or '').strip().partition(':')
+    stock_id, shown_quantity = parse_id(stock), 0 if shown == '0' else parse_id(shown)
+    return (None, None) if stock_id is None or shown_quantity is None else (stock_id, shown_quantity)
+
+
 def parse_form(form):
     """(params for add_my_job_part without the job, errors) from the posted form."""
     errors = {}
-    stock, _, shown = (form.get('part') or '').strip().partition(':')
-    stock_id = parse_id(stock)
-    shown_quantity = 0 if shown == '0' else parse_id(shown)
-    if stock_id is None or shown_quantity is None:
+    stock_id, shown_quantity = parse_part(form.get('part'))
+    if stock_id is None:
         errors['part'] = PART_REQUIRED
     quantity = parse_id(form.get('quantity'))
     if quantity is None or quantity > MAX_QUANTITY:

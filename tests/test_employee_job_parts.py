@@ -1,6 +1,8 @@
 """
 Employee Portal: parts used on a job (docs/employee_job_parts.sql). The database function is a
-fake here with the same error codes; its real rules are checked by employee_job_parts_sql_check.mjs.
+fake here with the same error codes; the rules themselves are enforced and checked in the database
+(employee_job_parts_sql_check.mjs). That the stock moves once, when an admin completes the appointment,
+is test_completion_deducts_stock_once in test_fix3.py.
 
 Run from the repo root:  venv/Scripts/python -W ignore tests/test_employee_job_parts.py
 """
@@ -33,6 +35,7 @@ class JobPartsTests(PortalBase):
                           {'appointment_id': 13, 'stock_id': 3, 'label': FILTER, 'quantity': 4}])
         self.db_rows = self.backend.data[self.uid]
         self.db_rows.rpc_handlers['add_my_job_part'] = self.add_my_job_part
+        self.db_rows.rpc_handlers['remove_my_job_part'] = self.remove_my_job_part
         self.login()
 
     def add_my_job_part(self, db, params):
@@ -53,19 +56,36 @@ class JobPartsTests(PortalBase):
                                           'stock_id': params['p_stock_id'], 'quantity': params['p_quantity']})
         return params['p_quantity']
 
-    def sent(self):
-        return [c for c in self.db_rows.rpc_calls if c[0] == 'add_my_job_part']
+    def remove_my_job_part(self, db, params):
+        code = self.backend.rpc_errors.get('remove_my_job_part')
+        if code:
+            raise FakeAPIError(code)
+        if 'remove_my_job_part' in self.backend.rpc_results:
+            return self.backend.rpc_results['remove_my_job_part']
+        for r in db.tables['my_job_parts']:
+            if (r['appointment_id'], r['stock_id'], r['quantity']) == (
+                    params['p_appointment_id'], params['p_stock_id'], params['p_shown_quantity']):
+                db.tables['my_job_parts'].remove(r)
+                return r['quantity']
+        raise FakeAPIError('PARTS_CHANGED')
+
+    def sent(self, name='add_my_job_part'):
+        return [c for c in self.db_rows.rpc_calls if c[0] == name]
 
     def test_jobs_page_links(self):
         _, body = self.get(f'{P}/jobs')
         for appt, shown in ((11, True), (12, True), (13, True), (14, False), (21, False)):
             self.assertEqual(f'href="{P}/jobs/{appt}/parts"' in body, shown, appt)
         self.assertIn(f'action="{P}/jobs/11/release"', body)
+        self.assertRegex(body, r'data-ep-confirm="Release the job on [^"]*Parts that were added stay on the job: '
+                               r'remove them first if they were not used\."')
 
     def test_page_shows_the_parts_of_this_job_and_the_form(self):
         r, body = self.get(URL)
         self.assertEqual(r.status_code, 200)
-        self.assertRegex(body, re.escape(PADS) + r'</span>\s*<span class="ep-nowrap">x 2<')
+        self.assertRegex(body, re.escape(PADS) + r'</span>\s*<span class="ep-nowrap">\s*x 2\s')
+        self.assertIn('name="part" value="1:2"', body)
+        self.assertIn(f'data-ep-once data-ep-confirm="Remove 2 x {PADS} from this job?"', body)
         self.assertNotIn('x 4', body)
         self.assertIn('<optgroup label="Brakes">', body)
         self.assertRegex(body, r'<option value="1:2" >' + re.escape(PADS) + r' \(5 in stock\)')
@@ -83,6 +103,7 @@ class JobPartsTests(PortalBase):
         self.assertIn('x 4', body)
         self.assertIn('Parts can only be added while the job is Confirmed or In Progress.', body)
         self.assertNotIn('<select', body)
+        self.assertNotIn('/parts/remove', body)
 
     def test_add_a_new_part_and_more_of_it(self):
         r, flashes = self.post(URL, {'part': '3:0', 'quantity': '2'})
@@ -93,6 +114,48 @@ class JobPartsTests(PortalBase):
         r, flashes = self.post(URL, {'part': '1:2', 'quantity': '1'})
         self.assertIn('The part was added. This job now has 3 of it.', flashes)
         self.assert_shared_client_untouched()
+
+    def test_a_price_in_the_request_is_ignored(self):
+        self.post(URL, {'part': '3:0', 'quantity': '1', 'price': '1', 'S_Price': '1', 'p_price': '1'})
+        self.assertEqual(set(self.sent()[-1][1]), {'p_appointment_id', 'p_stock_id', 'p_quantity', 'p_shown_quantity'})
+        self.post(f'{URL}/remove', {'part': '1:2', 'price': '1', 'p_price': '1'})
+        self.assertEqual(set(self.sent('remove_my_job_part')[-1][1]), {'p_appointment_id', 'p_stock_id', 'p_shown_quantity'})
+
+    def test_remove(self):
+        r, flashes = self.post(f'{URL}/remove', {'part': '1:2'})
+        self.assertTrue(r.headers['Location'].endswith(URL))
+        self.assertEqual(flashes, ['The part was removed from this job.'])
+        self.assertEqual(self.sent('remove_my_job_part')[-1][1],
+                         {'p_appointment_id': 11, 'p_stock_id': 1, 'p_shown_quantity': 2})
+        _, body = self.get(URL)
+        self.assertIn('No parts have been added yet.', body)
+        _, flashes = self.post(f'{URL}/remove', {'part': '1:2'})       # sent twice
+        self.assertEqual(flashes, [jp.REMOVE_ERRORS['PARTS_CHANGED']])
+        self.assertEqual(self.client.get(f'{URL}/remove').status_code, 405)
+        self.assert_shared_client_untouched()
+
+    def test_remove_refused(self):
+        for code, text, target in (
+                ('BILL_BELOW_PAID', 'This part cannot be removed: the bill would fall below the amount the customer '
+                                    'has already paid. Ask an admin.', URL),
+                ('JOB_CLOSED', 'Parts can only be changed while the job is Confirmed or In Progress. Nothing was changed.', URL),
+                ('PARTS_CHANGED', 'The parts of this job changed in the meantime. Nothing was removed now: check the list.', URL),
+                ('JOB_NOT_FOUND', 'This job was not found, or it is no longer yours.', f'{P}/jobs'),
+                ('NOT_A_MECHANIC', 'Only staff who take appointments can change the parts of a job.', f'{P}/jobs'),
+                ('server closed the connection', jp.UNKNOWN_MSG, URL)):
+            self.backend.rpc_errors['remove_my_job_part'] = code
+            r, flashes = self.post(f'{URL}/remove', {'part': '1:2'})
+            self.assertTrue(r.headers['Location'].endswith(target), code)
+            self.assertEqual(flashes, [text], code)
+        self.backend.rpc_errors.clear()
+        self.backend.rpc_results['remove_my_job_part'] = None
+        _, flashes = self.post(f'{URL}/remove', {'part': '1:2'})
+        self.assertEqual(flashes, [jp.UNKNOWN_MSG])
+        sent = len(self.sent('remove_my_job_part'))
+        for part in ('', 'x', '1', '1:', ':2', '1:-2'):
+            _, flashes = self.post(f'{URL}/remove', {'part': part})
+            self.assertEqual(flashes, ['Please choose a part.'], part)
+        self.assertEqual(len(self.sent('remove_my_job_part')), sent)
 
     def test_the_same_form_twice(self):
         self.post(URL, {'part': '3:0', 'quantity': '2'})
@@ -128,9 +191,9 @@ class JobPartsTests(PortalBase):
     def test_errors_that_leave_the_form(self):
         for code, text, target in (
                 ('JOB_NOT_FOUND', 'This job was not found, or it is no longer yours.', f'{P}/jobs'),
-                ('NOT_A_MECHANIC', 'Only staff who take appointments can add parts.', f'{P}/jobs'),
+                ('NOT_A_MECHANIC', 'Only staff who take appointments can change the parts of a job.', f'{P}/jobs'),
                 ('NOT_EMPLOYEE', 'This login is not linked to an employee account.', f'{P}/jobs'),
-                ('JOB_CLOSED', 'Parts can only be added while the job is Confirmed or In Progress. Nothing was added.', URL),
+                ('JOB_CLOSED', 'Parts can only be changed while the job is Confirmed or In Progress. Nothing was changed.', URL),
                 ('server closed the connection', jp.UNKNOWN_MSG, URL)):
             self.backend.rpc_errors['add_my_job_part'] = code
             r, flashes = self.post(URL, {'part': '3:0', 'quantity': '1'})
@@ -175,7 +238,8 @@ class JobPartsTests(PortalBase):
         self.login('carl@shop.mu')
         for call in (self.client.get, self.client.post):
             self.assertTrue(call(URL).headers['Location'].endswith(f'{P}/'))
-        self.assertEqual(self.rpc_calls('add_my_job_part'), [])
+        self.assertTrue(self.client.post(f'{URL}/remove', data={'part': '1:2'}).headers['Location'].endswith(f'{P}/'))
+        self.assertEqual(self.rpc_calls('add_my_job_part') + self.rpc_calls('remove_my_job_part'), [])
 
 
 if __name__ == '__main__':

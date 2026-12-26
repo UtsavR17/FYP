@@ -493,6 +493,38 @@ def add_job_part(appointment_id):
     return redirect(url_for('employee_portal.job_parts', appointment_id=appointment_id))
 
 
+@bp.route('/jobs/<int:appointment_id>/parts/remove', methods=['POST'])
+@employee_login_required
+@mechanic_required
+def remove_job_part(appointment_id):
+    client = get_employee_client()
+    back = redirect(url_for('employee_portal.job_parts', appointment_id=appointment_id))
+    stock_id, shown_quantity = jp.parse_part(request.form.get('part'))
+    if stock_id is None:
+        flash_error(jp.PART_REQUIRED)
+        return back
+
+    try:
+        removed = client.rpc('remove_my_job_part', {
+            'p_appointment_id': appointment_id, 'p_stock_id': stock_id, 'p_shown_quantity': shown_quantity,
+        }).execute().data
+    except Exception as e:
+        code = svc.error_code(e)
+        if code in jp.LEAVE_ERRORS:
+            flash_error(jp.LEAVE_ERRORS[code])
+            return redirect(url_for('employee_portal.jobs'))
+        if code in jp.REMOVE_ERRORS:
+            flash_error(jp.REMOVE_ERRORS[code])
+            return back
+        removed = None
+
+    if jp.parse_id(removed) is None:
+        flash_warning(jp.UNKNOWN_MSG)
+    else:
+        flash_success(jp.REMOVED_MSG)
+    return back
+
+
 # =============================================================================
 # DELIVERIES (delivery staff only, Task 66)
 # =============================================================================

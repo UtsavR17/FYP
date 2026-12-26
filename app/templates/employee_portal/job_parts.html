@@ -1,6 +1,6 @@
 {% extends 'employee_portal/base.html' %}
 {# employee_portal/job_parts.html: the parts used on one of the employee's own jobs, and the form to add one.
-   There is no edit or delete here: admins correct mistakes in the Admin Panel. #}
+   The database refuses a removal that takes the bill below what is paid. #}
 
 {% block title %}Parts Used{% endblock %}
 
@@ -30,14 +30,23 @@
                 {% for line in lines %}
                 <li>
                     <span>{{ line.label }}</span>
-                    <span class="ep-nowrap">x {{ line.quantity }}</span>
+                    <span class="ep-nowrap">
+                        x {{ line.quantity }}
+                        {% if is_open %}
+                        <form method="POST" class="d-inline ms-2" action="{{ url_for('employee_portal.remove_job_part', appointment_id=job.appointment_id) }}"
+                              data-ep-once data-ep-confirm="Remove {{ line.quantity }} x {{ line.label }} from this job?">
+                            <input type="hidden" name="part" value="{{ line.stock_id }}:{{ line.quantity }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Remove {{ line.label }}">Remove</button>
+                        </form>
+                        {% endif %}
+                    </span>
                 </li>
                 {% endfor %}
             </ul>
             {% elif not failed %}
             <p class="ep-muted">No parts have been added yet.</p>
             {% endif %}
-            <p class="ep-muted mb-0">These parts are on the customer's bill. Is something wrong? Ask an admin to correct it.</p>
+            <p class="ep-muted mb-0">These parts are on the customer's bill.</p>
         </div>
     </div>
 
@@ -48,7 +57,7 @@
             <p class="ep-muted mb-0">Parts can only be added while the job is Confirmed or In Progress.</p>
             {% elif choices %}
             <form method="POST" action="{{ url_for('employee_portal.add_job_part', appointment_id=job.appointment_id) }}" novalidate
-                  class="ep-sale-form" data-ep-once data-ep-confirm="Add this part to the job? Only an admin can remove it afterwards.">
+                  class="ep-sale-form" data-ep-once data-ep-confirm="Add this part to the job? It goes on the customer's bill.">
                 <div class="mb-3">
                     <label for="part" class="form-label">Part <span class="required-star" aria-hidden="true">*</span></label>
                     <select class="form-select {% if errors.part %}is-invalid{% endif %}" id="part" name="part" required>

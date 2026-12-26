@@ -61,7 +61,7 @@ ERROR_CODES = (
     'ALREADY_PAID', 'BALANCE_CHANGED', 'FULL_PAYMENT_AMOUNT', 'DEPOSIT_NOT_FIRST', 'DEPOSIT_TOO_HIGH',
     'DEPOSIT_REQUIRED', 'EXCEEDS_BALANCE',
     # Parts used on a job; their messages are in job_parts.py
-    'JOB_NOT_FOUND', 'JOB_CLOSED', 'PART_NOT_FOUND', 'PARTS_CHANGED',
+    'JOB_NOT_FOUND', 'JOB_CLOSED', 'PART_NOT_FOUND', 'PARTS_CHANGED', 'BILL_BELOW_PAID',
 )
 
 NOT_LINKED_MSG = 'This login is not linked to an employee account.'
