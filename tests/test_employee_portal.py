@@ -963,7 +963,7 @@ class SecurityTests(PortalBase):
             if name in ('login', 'password', 'new_sale'):
                 self.assertEqual(rule.methods - {'HEAD', 'OPTIONS'}, {'GET', 'POST'}, name)
             elif name in ('dashboard', 'attendance', 'pay', 'leave', 'jobs', 'deliveries', 'sales', 'sale_view',
-                          'sale_payments', 'sale_customers'):
+                          'sale_payments', 'sale_customers', 'job_parts'):
                 self.assertEqual(rule.methods - {'HEAD', 'OPTIONS'}, {'GET'}, name)
             else:
                 self.assertEqual(rule.methods - {'OPTIONS'}, {'POST'}, name)

@@ -15,6 +15,7 @@ from datetime import timedelta
 from flask import g, redirect, render_template, request, session, url_for
 
 from app.modules.employee_portal import bp
+from app.modules.employee_portal import job_parts as jp
 from app.modules.employee_portal import services as svc
 from app.modules.employee_portal.decorators import (
     NOT_LINKED_MSG,
@@ -417,6 +418,111 @@ def release_job(appointment_id):
     else:
         flash_warning(svc.RELEASE_REFUSED_MSG)
     return redirect(url_for('employee_portal.jobs'))
+
+
+# =============================================================================
+# PARTS USED ON A JOB (mechanics only, their own jobs)
+# =============================================================================
+
+def _render_job_parts(client, appointment_id, form=None, errors=None):
+    """The parts page of one job, with fresh lists, or a redirect when the job is not the employee's."""
+    form, errors = form or {}, errors or {}
+    try:
+        job = jp.get_job(client, appointment_id)
+    except Exception:
+        flash_error('The job could not be loaded. Please try again.')
+        return redirect(url_for('employee_portal.jobs'))
+    if job is None:
+        flash_error(jp.JOB_NOT_FOUND_MSG)
+        return redirect(url_for('employee_portal.jobs'))
+
+    is_open = job.get('status') in jp.OPEN_STATUSES
+    lines, choices, failed = [], [], False
+    try:
+        lines = jp.get_lines(client, appointment_id)
+        choices = jp.get_choices(client, lines) if is_open else []
+    except Exception:
+        failed = True
+        flash_error('The parts could not be loaded. Please refresh the page.')
+    if not choices:
+        # The form is not shown without parts: say here why the part was refused
+        for message in errors.values():
+            flash_error(message)
+    return render_template('employee_portal/job_parts.html', job=svc.shape_job(job), lines=lines, choices=choices,
+                           is_open=is_open, failed=failed, form=form, errors=errors,
+                           picked=jp.parse_id((form.get('part') or '').partition(':')[0]),
+                           max_quantity=jp.MAX_QUANTITY)
+
+
+@bp.route('/jobs/<int:appointment_id>/parts')
+@employee_login_required
+@mechanic_required
+def job_parts(appointment_id):
+    return _render_job_parts(get_employee_client(), appointment_id)
+
+
+@bp.route('/jobs/<int:appointment_id>/parts', methods=['POST'])
+@employee_login_required
+@mechanic_required
+def add_job_part(appointment_id):
+    client = get_employee_client()
+    form = {k: request.form.get(k, '') for k in ('part', 'quantity')}
+    params, errors = jp.parse_form(form)
+    if errors:
+        return _render_job_parts(client, appointment_id, form, errors)
+
+    try:
+        quantity = client.rpc('add_my_job_part', {'p_appointment_id': appointment_id, **params}).execute().data
+    except Exception as e:
+        code = svc.error_code(e)
+        if code in jp.LEAVE_ERRORS:
+            flash_error(jp.LEAVE_ERRORS[code])
+            return redirect(url_for('employee_portal.jobs'))
+        if code in jp.FORM_ERRORS:
+            field, message = jp.form_error(code, e)
+            if field:
+                return _render_job_parts(client, appointment_id, form, {field: message})
+            flash_error(message)
+            return redirect(url_for('employee_portal.job_parts', appointment_id=appointment_id))
+        quantity = None
+
+    if jp.parse_id(quantity) is None:
+        flash_warning(jp.UNKNOWN_MSG)
+    else:
+        flash_success(jp.SAVED_MSG.format(quantity=quantity))
+    return redirect(url_for('employee_portal.job_parts', appointment_id=appointment_id))
+
+
+@bp.route('/jobs/<int:appointment_id>/parts/remove', methods=['POST'])
+@employee_login_required
+@mechanic_required
+def remove_job_part(appointment_id):
+    client = get_employee_client()
+    back = redirect(url_for('employee_portal.job_parts', appointment_id=appointment_id))
+    stock_id, shown_quantity = jp.parse_part(request.form.get('part'))
+    if stock_id is None:
+        flash_error(jp.PART_REQUIRED)
+        return back
+
+    try:
+        removed = client.rpc('remove_my_job_part', {
+            'p_appointment_id': appointment_id, 'p_stock_id': stock_id, 'p_shown_quantity': shown_quantity,
+        }).execute().data
+    except Exception as e:
+        code = svc.error_code(e)
+        if code in jp.LEAVE_ERRORS:
+            flash_error(jp.LEAVE_ERRORS[code])
+            return redirect(url_for('employee_portal.jobs'))
+        if code in jp.REMOVE_ERRORS:
+            flash_error(jp.REMOVE_ERRORS[code])
+            return back
+        removed = None
+
+    if jp.parse_id(removed) is None:
+        flash_warning(jp.UNKNOWN_MSG)
+    else:
+        flash_success(jp.REMOVED_MSG)
+    return back
 
 
 # =============================================================================
