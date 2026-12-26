@@ -7,7 +7,7 @@ delivery_orders (explicit columns, never select *) and changes data only
 through the portal functions (clock_in, clock_out, apply_for_leave,
 cancel_my_leave, claim_appointment, release_appointment,
 mark_order_delivered). Base tables are never queried.
-The sales pages (Task 70) have their own helpers in sales.py.
+The sales pages (Task 70) have their own helpers in sales.py, the parts of a job in job_parts.py.
 """
 from datetime import date, datetime, timedelta, timezone
 
@@ -60,6 +60,8 @@ ERROR_CODES = (
     'DUPLICATE_SALE', 'SALE_NOT_FOUND', 'INVALID_METHOD', 'INVALID_PAYMENT_TYPE', 'INVALID_AMOUNT',
     'ALREADY_PAID', 'BALANCE_CHANGED', 'FULL_PAYMENT_AMOUNT', 'DEPOSIT_NOT_FIRST', 'DEPOSIT_TOO_HIGH',
     'DEPOSIT_REQUIRED', 'EXCEEDS_BALANCE',
+    # Parts used on a job; their messages are in job_parts.py
+    'JOB_NOT_FOUND', 'JOB_CLOSED', 'PART_NOT_FOUND', 'PARTS_CHANGED',
 )
 
 NOT_LINKED_MSG = 'This login is not linked to an employee account.'
@@ -371,6 +373,7 @@ def shape_job(row, now=None):
         _status_class=status.lower().replace(' ', '-'),
         _type_class=(row.get('appointment_type') or 'other').lower(),
         _can_release=can_release(row, now),
+        _has_parts_page=status in ('Confirmed', 'In Progress', 'Completed'),
     )
 
 

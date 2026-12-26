@@ -1,0 +1,86 @@
+{% extends 'employee_portal/base.html' %}
+{# employee_portal/job_parts.html: the parts used on one of the employee's own jobs, and the form to add one.
+   There is no edit or delete here: admins correct mistakes in the Admin Panel. #}
+
+{% block title %}Parts Used{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 class="page-header-title">
+            Parts Used
+            <span class="appt-status-badge appt-status-{{ job._status_class }}">{{ job.status or '' }}</span>
+        </h2>
+        <p class="page-header-subtitle">
+            {{ job.bike_label or 'Motorbike' }}{% if job.registration_number %}, {{ job.registration_number }}{% endif %}.
+            {{ job._date }} at {{ job._time }}
+        </p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('employee_portal.jobs') }}">
+        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>Back to Jobs
+    </a>
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">Parts on This Job</h3>
+            {% if lines %}
+            <ul class="ep-sale-lines">
+                {% for line in lines %}
+                <li>
+                    <span>{{ line.label }}</span>
+                    <span class="ep-nowrap">x {{ line.quantity }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% elif not failed %}
+            <p class="ep-muted">No parts have been added yet.</p>
+            {% endif %}
+            <p class="ep-muted mb-0">These parts are on the customer's bill. Is something wrong? Ask an admin to correct it.</p>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="admin-card">
+            <h3 class="sp-card-title mb-3">Add a Part</h3>
+            {% if not is_open %}
+            <p class="ep-muted mb-0">Parts can only be added while the job is Confirmed or In Progress.</p>
+            {% elif choices %}
+            <form method="POST" action="{{ url_for('employee_portal.add_job_part', appointment_id=job.appointment_id) }}" novalidate
+                  class="ep-sale-form" data-ep-once data-ep-confirm="Add this part to the job? Only an admin can remove it afterwards.">
+                <div class="mb-3">
+                    <label for="part" class="form-label">Part <span class="required-star" aria-hidden="true">*</span></label>
+                    <select class="form-select {% if errors.part %}is-invalid{% endif %}" id="part" name="part" required>
+                        <option value="">- Select a part -</option>
+                        {% for category, parts in choices %}
+                        <optgroup label="{{ category }}">
+                            {% for part in parts %}
+                            <option value="{{ part._value }}" {% if picked == part.stock_id %}selected{% endif %}>{{ part.label }} ({{ part.in_stock }} in stock)</option>
+                            {% endfor %}
+                        </optgroup>
+                        {% endfor %}
+                    </select>
+                    {% if errors.part %}<div class="invalid-feedback">{{ errors.part }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <label for="quantity" class="form-label">Quantity Used <span class="required-star" aria-hidden="true">*</span></label>
+                    <input type="number" inputmode="numeric" min="1" max="{{ max_quantity }}" step="1" required
+                           class="form-control {% if errors.quantity %}is-invalid{% endif %}"
+                           id="quantity" name="quantity" value="{{ form.get('quantity', '1') }}">
+                    {% if errors.quantity %}<div class="invalid-feedback">{{ errors.quantity }}</div>{% endif %}
+                </div>
+                <p class="ep-form-hint">Choose a part that is already on the job to add more of it.</p>
+                <button type="submit" class="btn btn-accent w-100">
+                    <i class="fa-solid fa-plus me-2" aria-hidden="true"></i>Add Part
+                </button>
+            </form>
+            {% elif failed %}
+            <p class="ep-muted mb-0">Parts cannot be added right now. Please refresh the page.</p>
+            {% else %}
+            <p class="ep-muted mb-0">There are no parts in stock right now.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

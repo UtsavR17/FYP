@@ -38,7 +38,7 @@
                     </li>
                     {% if ep_is_mechanic %}
                     <li class="nav-item">
-                        <a class="nav-link sp-nav-link {% if ep == 'employee_portal.jobs' %}active{% endif %}"
+                        <a class="nav-link sp-nav-link {% if ep in ('employee_portal.jobs', 'employee_portal.job_parts', 'employee_portal.add_job_part') %}active{% endif %}"
                            href="{{ url_for('employee_portal.jobs') }}">Jobs</a>
                     </li>
                     {% endif %}
